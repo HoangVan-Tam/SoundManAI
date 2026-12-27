@@ -1,0 +1,13 @@
+<Solution>
+  <Project Path="src/AutoEQ.Domain/AutoEQ.Domain.csproj" />
+  <Project Path="src/AutoEQ.Application/AutoEQ.Application.csproj" />
+  <Project Path="src/AutoEQ.Audio/AutoEQ.Audio.csproj" />
+  <Project Path="src/AutoEQ.DSP/AutoEQ.DSP.csproj" />
+  <Project Path="src/AutoEQ.XR18/AutoEQ.XR18.csproj" />
+  <Project Path="src/AutoEQ.App/AutoEQ.App.csproj" />
+  <Project Path="tests/AutoEQ.Audio.Tests/AutoEQ.Audio.Tests.csproj" />
+  <Project Path="tests/AutoEQ.DSP.Tests/AutoEQ.DSP.Tests.csproj" />
+  <Project Path="tests/AutoEQ.XR18.Tests/AutoEQ.XR18.Tests.csproj" />
+  <Project Path="src/AutoEQ.Calibration/AutoEQ.Calibration.csproj" />
+  <Project Path="tests/AutoEQ.Calibration.Tests/AutoEQ.Calibration.Tests.csproj" />
+</Solution>

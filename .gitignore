@@ -1,0 +1,11 @@
+.dotnet/
+bin/
+obj/
+.DS_Store
+
+# Local UI test copies, exports and device logs
+/.check*/
+/.guide*/
+/AutoEQ-*.zip
+/AutoEQ.XR18/commission-*.jsonl
+.vs/

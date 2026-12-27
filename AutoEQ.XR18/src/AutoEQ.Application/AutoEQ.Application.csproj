@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/AutoEQ.Domain/AutoEQ.Domain.csproj" />
+  </ItemGroup>
+</Project>

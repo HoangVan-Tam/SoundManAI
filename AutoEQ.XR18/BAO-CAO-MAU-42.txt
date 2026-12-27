@@ -1,0 +1,25 @@
+MÔ PHỎNG • số liệu minh họa   27/12/2026 20:23
+Ban nhạc 01 • Phòng tập • Sân khấu 01
+RTA USB 16 • Main USB 17 • FX 1
+CH 01 Hát chính • đỉnh -15,0 • Giữ Gain • còn dự phòng
+CH 02 Guitar điện • đỉnh -15,0 • Giữ Gain • còn dự phòng
+Đường đã dò • Mic 01 | USB 18 → Bus 1
+TRƯỚC   Main -20,0 • RTA -28,0 dBFS • độ lệch phổ trung bình 4,5 dB (2/2 kênh)
+SAU         Main -20,0 • RTA -28,0 dBFS • độ lệch phổ trung bình 4,5 dB (2/2 kênh)
+CH 01   Hát chính   •   USB -32,0 → -32,0 dBFS   •   300 Hz   -4,0 dB → -4,0 dB
+CH 02   Guitar điện   •   USB -21,0 → -21,0 dBFS   •   3200 Hz   +5,0 dB → +5,0 dB
+Lệch so với mốc vai trò (USB + Fader, ước tính)   •   CH 01 0 → 0 dB   |   CH 02 +16,0 → +14,0 dB   •   Nghe lại kênh lệch trên 3 dB.
+Độ lệch là chỉ báo theo dải tần, cần nghe đối chiếu.
+Thay đổi trước khi giữ hoặc hoàn tác
+CH 02  Guitar điện    •    EQ 3200 Hz   -1,0 dB   Q 1,7 (giảm cạnh gắt)    •    Fader -10,0 → -10,5 dB    •    FX 1   -15,0 → -15,0 dB
+CH 01   Hát chính   •   Compressor   -18,0 → -19,0 dB
+CH 01   Hát chính   •   Noise Gate   -60,0 → -59,0 dB
+CH 02   Guitar điện   •   Compressor   -18,0 → -19,0 dB
+CH 02   Guitar điện   •   Noise Gate   -40,0 → -41,0 dB
+CH 01  Hát chính    •    EQ 300 Hz   +0,5 dB   Q 1,5 (bù dải thiếu)    •    Fader -10,0 → -9,5 dB    •    FX 1   -22,0 → -21,5 dB
+CH 02  Guitar điện    •    EQ giữ    •    Fader -10,5 → -11,0 dB    •    FX 1   -15,0 → -15,0 dB
+CH 01   Hát chính   •   Compressor   -19,0 → -20,0 dB
+CH 01   Hát chính   •   Noise Gate   -59,0 → -58,0 dB
+CH 02   Guitar điện   •   Compressor   -19,0 → -20,0 dB
+CH 02   Guitar điện   •   Noise Gate   -41,0 → -42,0 dB
+CH 02  Guitar điện    •    EQ giữ    •    Fader -11,0 → -11,5 dB    •    FX 1   -15,0 → -15,0 dB

@@ -1,0 +1,4 @@
+Google LLC, YAMNet 1, Apache License 2.0 (LICENSE).
+ONNX conversion: https://huggingface.co/mydubber-org/yamnet-onnx/tree/fc1697c7001385c7aead5a7411cf0474a4812a5d
+Unmodified SHA-256 844ee869ca5426d12c6aa1876280c40099487bda74827da1ccbeeaffbe7143dd
+AudioSet labels © Google, https://research.google.com/audioset/ontology/ under CC BY 4.0 https://creativecommons.org/licenses/by/4.0/. Selected labels grouped and translated for AutoEQ.

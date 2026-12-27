@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/AutoEQ.Application/AutoEQ.Application.csproj" />
+    <ProjectReference Include="../AutoEQ.Calibration/AutoEQ.Calibration.csproj" />
+    <ProjectReference Include="../../src/AutoEQ.XR18/AutoEQ.XR18.csproj" />
+    <ProjectReference Include="../../src/AutoEQ.DSP/AutoEQ.DSP.csproj" />
+    <ProjectReference Include="../../src/AutoEQ.Audio/AutoEQ.Audio.csproj" />
+    <PackageReference Include="Avalonia.Native" Version="11.3.9" />
+    <PackageReference Include="ScottPlot.Avalonia" Version="5.0.55" />
+    <PackageReference Include="Avalonia.Skia" Version="11.3.9" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.9" />
+  </ItemGroup>
+</Project>
