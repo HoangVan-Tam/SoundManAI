@@ -10,13 +10,32 @@ internal static class BenchCheck
 {
     public static async Task<int> Run(string[] args)
     {
+        if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsWindows())
+        {
+            Console.Error.WriteLine(CoreAudioCapture.UnsupportedMessage);
+            return 1;
+        }
         var log=new DiagnosticLog(Environment.CurrentDirectory);
         Console.WriteLine(log.FilePath);
         var devices=new CoreAudioCapture().Discover().Where(CoreAudioCapture.IsXr18).ToArray();
-        bool usb=devices.Any(d=>d.Inputs==18 && d.Outputs==18 && d.Rate==48000 && d.Uid.Length>0);
-        log.Record("Tìm XR18 qua CoreAudio",usb?"Đúng định dạng":"Chưa thể tiếp tục",devices);
+        bool usb=false;
+        log.Record("Tìm XR18 qua USB / ASIO",devices.Length==1?"Chờ thu thử":"Cần đúng một XR18",devices);
         Console.WriteLine($"Số thiết bị USB có tên XR18: {devices.Length}");
         foreach(var device in devices) Console.WriteLine(device);
+        if(devices.Length==1)
+        {
+            try
+            {
+                using var captureTimeout=new CancellationTokenSource(TimeSpan.FromSeconds(12));
+                var samples=await new CoreAudioCapture().CaptureCheck(devices[0],new RoomWatch([1],[]),captureTimeout.Token);
+                var levels=Soundcheck.Levels(samples);
+                usb=levels.Length==18 && levels.All(l=>double.IsFinite(l.Level+l.Peak));
+                log.Record("USB 4 giây",usb?"Đã nhận 18 kênh":"Không hợp lệ",levels);
+                foreach(var l in levels)Console.WriteLine($"USB {l.Usb:00} RMS {l.Level:F1} Peak {l.Peak:F1} dBFS");
+            }
+            catch(Exception e){log.Record("USB","Không thu được",e.Message);Console.Error.WriteLine(e.Message);}
+        }
+        if(args.Length==1)return usb?0:2;
         if (args.Length!=2 || !IPAddress.TryParse(args[1],out var address) || address.ToString()!=args[1])
         {
             log.Record("OSC","Chưa chạy","Nhập địa chỉ IPv4 của bàn trộn sau --bench-read");

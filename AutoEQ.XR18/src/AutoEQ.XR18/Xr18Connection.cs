@@ -6,8 +6,12 @@ using AutoEQ.Domain;
 
 namespace AutoEQ.XR18;
 
-public sealed class Xr18Connection(int port = 10024) : IMixerConnection
+public sealed class Xr18Connection(int port = 10024,bool monitorFaders=false) : IMixerConnection
 {
+    public static string? WriteBlock(Mixer device)=>SessionSafety.Status(device);
+    public static void StopWrites(Mixer device)=>SessionSafety.Stop(device,"Người dùng đã dừng ghi.");
+    static readonly string[] monitored=SyncParameter.All.Where(p=>p.Path.EndsWith("/mix/fader") ||
+        p.Path.EndsWith("/mix/on")).OrderBy(p=>p.Integer).Select(p=>p.Path).ToArray();
     private static readonly byte[] Info = new Osc("/xinfo").Encode();
     private static readonly byte[] Remote = new Osc("/xremote").Encode();
 
@@ -44,12 +48,14 @@ public sealed class Xr18Connection(int port = 10024) : IMixerConnection
         }
     }
 
-    private static async IAsyncEnumerable<ConnectionEvent> Session(IPEndPoint peer,
+    private async IAsyncEnumerable<ConnectionEvent> Session(IPEndPoint peer,
         [EnumeratorCancellation] CancellationToken token)
     {
         using var socket = new UdpClient(AddressFamily.InterNetwork);
         socket.Connect(peer);
+        using var safety=new SessionSafety(peer.Port,token);
         Mixer? device = null;
+        int nextChannel=0;
         while (true)
         {
             await socket.SendAsync(Info, token);
@@ -76,17 +82,39 @@ public sealed class Xr18Connection(int port = 10024) : IMixerConnection
                         continue;
                     if (!identity.Model.Equals("XR18", StringComparison.OrdinalIgnoreCase))
                     {
+                        safety.Dispose();
                         yield return new($"Thiết bị không được hỗ trợ · {identity.Model}");
                         yield break;
                     }
                     verified = true;
-                    device = identity;
+                    if(device!=null && device!=identity)
+                    {
+                        safety.Dispose();
+                        yield return new("Nhận dạng XR18 thay đổi. Đã khóa ghi, hãy kết nối lại.");
+                        yield break;
+                    }
+                    bool initial=device==null;
+                    device??=identity;
+                    safety.Heartbeat(device);
                     await socket.SendAsync(Remote, token);
                     deadline.CancelAfter(5000);
                     yield return new("Đã kết nối", device);
+                    // Refresh a rotating subset to recover lost UDP changes.
+                    if(monitorFaders)
+                    {
+                        for(int i=0;i<(initial?monitored.Length:12);i++)
+                        {
+                            await socket.SendAsync(new Osc(monitored[nextChannel]).Encode(),token);
+                            nextChannel=(nextChannel+1)%monitored.Length;
+                            await Task.Delay(5,token);
+                        }
+                    }
                 }
                 else if (device != null)
+                {
+                    safety.Observe(message);
                     yield return new("Đã kết nối", device, message.Path, message.Values);
+                }
             }
             token.ThrowIfCancellationRequested();
             if (!verified) throw new TimeoutException();

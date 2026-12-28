@@ -41,7 +41,7 @@ internal sealed partial class RoomPanel
     void SetupFx()
     {
         fxHint.Foreground=Brushes.LightSkyBlue;
-        foreach(var c in new Control[]{Text("Thể loại"),genre,fxHint})fxBar.Children.Add(c);
+        foreach(var c in new Control[]{Text("Thể loại"),genre,feeling,fxHint})fxBar.Children.Add(c);
         checkPanel.Children.Add(fxBar);
         checkPanel.Children.Add(sharedPanel);
         checkPanel.Children.Add(rackPanel);
@@ -74,6 +74,7 @@ internal sealed partial class RoomPanel
         clearMarks.Click+=(_,_)=>Clear();
         foreach(var box in new[]{delaySlot,timeParam,decayParam})box.SelectionChanged+=(_,_)=>Clear();
         foreach(var b in new[]{learnDecay,learnTime})b.Click+=async (_,_)=>await Run(b);
+        feeling.SelectionChanged+=(_,_)=>{if(CombineFx){preview=null;consent.IsChecked=false;Enable();}};
         genre.SelectionChanged+=(_,_)=>{if(FxMode){preview=null;consent.IsChecked=false;voiceInfo.Text="Đã đổi thể loại • đo cả ban lại.";Enable();}};
     }
     void FxButtons(bool idle,bool pending)
@@ -108,7 +109,8 @@ internal sealed partial class RoomPanel
             foreach(var c in new Control[]{learnDecay,learnTime,clearMarks,timeParam,decayParam,timeValue,decayValue})c.IsEnabled=!Demo && detected.Length>0 && solos.Count==detected.Length;
             marksInfo.Text=Demo?"Mô phỏng tự tạo mốc khi đo cả ban.":(desk?.MarkSummary??"")+" • Mỗi bộ ≥ 2 mốc. Decay 700–2500 ms cách ≤ 300 ms, Delay 80–800 ms cách ≤ 100 ms. Đặt về mốc đã đọc.";
         }
-        genre.IsEnabled=idle && !pending;
+        feeling.IsVisible=CombineFx;
+        feeling.IsEnabled=genre.IsEnabled=idle && !pending;
         remember.Content=FxMode?"Lưu FX":"Lưu giọng";recall.Content=FxMode?"Nạp FX":"Nạp giọng";
         remember.IsVisible=recall.IsVisible=!RackMode;
         if(!FxMode)return;
@@ -142,8 +144,12 @@ internal sealed partial class RoomPanel
         Reset();
         status.Text=$"Đã nạp {name} • {Style} • kiểm tra lại {slot.SelectedItem} dùng chung và quét nguồn.";
     }
+    readonly ComboBox feeling=Box(["Theo nhịp","Nhẹ nhàng","Sôi động","Trung tính"],0,145);
     FxCue[] AnalyzeFx(RoomFrame f,FxAcoustics env,int cycle,bool auto,bool demo)
     {
+        var mood=feeling.SelectedIndex switch{
+            1=>Feel.Gentle,2=>Feel.Energetic,3=>Feel.Neutral,
+            _=>env.Bpm switch{>=125=>Feel.Energetic,>=60 and <=88=>Feel.Gentle,_=>Feel.Neutral}};
         var cues=new List<FxCue>();
         var lines=new List<string>();
         foreach(var row in f.Rows.Where(x=>IsMic(x.Source.Kind)))
@@ -152,9 +158,13 @@ internal sealed partial class RoomPanel
             var recipe=FxRecipe.Choose(Style,row.Source.Kind,spaces[n-1],env);
             var state=FxAnalysis.Classify(row);
             if(demo && row.Source.Kind==Instrument.Speech)state=VocalActivity.Speech;
-            cues.Add(new(n,state,recipe.Target));
-            string label=state switch {VocalActivity.Singing=>"Hát",VocalActivity.Speech=>"Nói",_=>"Chưa rõ"};
-            var advice=CombineFx?VocalFxPlan.Choose(Style,row.Source.Kind,state,env,spaces[n-1])?.Show??"Giữ • chưa rõ giọng, nhịp hoặc phòng":RackMode?FxSelection.Choose(Style,row.Source.Kind,state,env)?.Show??"Giữ • thiếu dữ liệu":recipe.Show;
+            var cue=FxAnalysis.Expression(row,state,recipe.Target,env.Bpm) with{Mood=mood};
+            cues.Add(cue);
+            string label=FxAnalysis.Part(row,f.Rows);
+            var advice=CombineFx?VocalFxPlan.Choose(Style,row.Source.Kind,state,env,spaces[n-1])?.Adapt(mood,env).Show??"Giữ • chưa rõ giọng, nhịp hoặc phòng":RackMode?FxSelection.Choose(Style,row.Source.Kind,state,env)?.Show??"Giữ • thiếu dữ liệu":recipe.Show;
+            if(cue.Pause)label="Ngắt câu";
+            if(cue.Pause && RackMode)advice="Tạm đóng Send sau hai lượt";
+            else if(cue.SendCut>0 && RackMode)advice+=$" • Giảm gửi {cue.SendCut:F0} dB";
             lines.Add($"CH {n:00} {names[n-1]} • {row.Source.Kind.Name()} • {label} • {advice}");
         }
         string bpm=env.Bpm>0?$"{env.Bpm:F0} BPM":"chưa rõ nhịp";

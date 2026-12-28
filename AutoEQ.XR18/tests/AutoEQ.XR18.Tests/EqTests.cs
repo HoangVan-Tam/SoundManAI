@@ -356,7 +356,10 @@ public sealed class EqTests : IDisposable
         using var peer=new UdpClient(new IPEndPoint(IPAddress.Loopback,0));
         var path=SpeakerPath.SubBus1;
         var protocol=new EqProtocol(path);
-        var wire=new EqWire(Desk,protocol,((IPEndPoint)peer.Client.LocalEndPoint!).Port);
+        int port=((IPEndPoint)peer.Client.LocalEndPoint!).Port;
+        using var safety=new SessionSafety(port,token);
+        safety.Heartbeat(Desk);
+        var wire=new EqWire(Desk,protocol,port);
         var desk=Controller(wire,path);
         var f=new Fixture(path);
         f.State.Values["1/g"]=.5f;

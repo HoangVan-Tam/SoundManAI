@@ -6,7 +6,7 @@ if [[ -x ../.dotnet/dotnet ]]; then
   export DOTNET_CLI_HOME="$DOTNET_ROOT"
   export PATH="$DOTNET_ROOT:$PATH"
 fi
-app="$PWD/bin/AutoEQ XR18 M51.app"
+app="$PWD/bin/AutoEQ XR18 M83.app"
 dotnet build src/AutoEQ.App -c Release --no-restore -m:1 -p:UseSharedCompilation=false
 mkdir -p "$app/Contents/MacOS"
 cp src/AutoEQ.App/Info.plist "$app/Contents/"

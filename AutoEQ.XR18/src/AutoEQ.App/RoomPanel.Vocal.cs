@@ -19,12 +19,26 @@ internal sealed partial class RoomPanel
     readonly string[] names=Enumerable.Range(1,16).Select(i=>$"Ca sĩ {i:00}").ToArray();
     readonly VoiceSpace[] spaces=new VoiceSpace[16];
     bool switching;
+    readonly Button matchSinger=Button("Tìm giọng đã lưu");
     void SetupVoice()
     {
         foreach(var c in new Control[]{Text("Ca sĩ"),singerChannel,artist,Text("Vang"),space,remember,recall,voiceRun})
             voiceBar.Children.Add(c);
         voiceInfo.Foreground=Brushes.Turquoise;
         checkPanel.Children.Add(voiceBar);checkPanel.Children.Add(voiceInfo);
+        checkPanel.Children.Add(matchSinger);
+        matchSinger.Click+=(_,_)=>{
+            int n=singerChannel.SelectedIndex+1;
+            if(!takes.TryGetValue(n,out var sample))return;
+            try
+            {
+                var match=SingerProfile.Match(folder,Demo,sample);
+                if(match==null){voiceInfo.Text="Chưa có mẫu gần hoặc nhiều giọng tương tự. Chọn hồ sơ thủ công.";return;}
+                artist.Text=match.Name;
+                voiceInfo.Text=$"Gợi ý {match.Name} • {match.Role.Name()} • {match.Space}. Xác nhận bằng Nạp giọng hoặc sửa tên.";
+            }
+            catch(Exception ex){status.Text=ex.Message;}
+        };
         artist.Text=names[0];
         singerChannel.SelectionChanged+=(_,_)=>{
             if(singerChannel.SelectedIndex<0)return;
@@ -74,6 +88,8 @@ internal sealed partial class RoomPanel
     }
     void VoiceButtons(bool idle,bool pending)
     {
+        matchSinger.IsVisible=Vocal;
+        matchSinger.IsEnabled=idle && !pending && takes.ContainsKey(singerChannel.SelectedIndex+1);
         voiceBar.IsVisible=voiceInfo.IsVisible=Vocal;
         if(!Vocal)return;
         limits.Text="EQ giọng −1 hoặc +0,5 dB • giảm FX tối đa 3 dB • hạ nguồn lấn tối đa 1,5 dB • Esc không tắt loa.";

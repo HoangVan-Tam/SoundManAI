@@ -3,4 +3,7 @@
     <ProjectReference Include="../../src/AutoEQ.Application/AutoEQ.Application.csproj" />
     <ProjectReference Include="../../src/AutoEQ.DSP/AutoEQ.DSP.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="NAudio.Core" Version="2.2.1" />
+  </ItemGroup>
 </Project>

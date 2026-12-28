@@ -9,7 +9,10 @@ public sealed partial class ProfileStore
     // Unusable measurement bins can carry NaN outside microphone calibration coverage.
     private static readonly JsonSerializerOptions Json=new() { NumberHandling=JsonNumberHandling.AllowNamedFloatingPointLiterals };
     private readonly string connection;
-    static ProfileStore() => SQLitePCL.raw.SetProvider(new SQLitePCL.SQLite3Provider_sqlite3());
+    static ProfileStore() => SQLitePCL.raw.SetProvider(
+        OperatingSystem.IsWindows()
+            ? new SQLitePCL.SQLite3Provider_winsqlite3()
+            : new SQLitePCL.SQLite3Provider_sqlite3());
     public ProfileStore(string folder)
     {
         Directory.CreateDirectory(folder);

@@ -95,6 +95,7 @@ internal sealed partial class RoomPanel:StackPanel
         alarm.Foreground=Brushes.Orange;Children.Add(alarm);Children.Add(quality);Children.Add(consent);
         Children.Add(limits);
         Children.Add(Row(confirm,undo,keep));
+        SessionTools();
         Children.Add(new ScrollViewer{Content=history,MaxHeight=165});
         foreach(var b in new[]{usb,mic,mix,delay,slot,direction})b.SelectionChanged+=(_,_)=>Reset();
         direction.SelectionChanged+=(_,_)=>{
@@ -129,6 +130,9 @@ internal sealed partial class RoomPanel:StackPanel
             Array.Clear(spaces);for(int i=0;i<16;i++)names[i]=$"Ca sĩ {i+1:00}";
             artist.Text=names[singerChannel.SelectedIndex];space.SelectedIndex=voiceRun.SelectedIndex=0;
             chosenLocks.Clear();
+            Array.Fill(channelNames,"");
+            scores.Text="";
+            identityChannel=0;
             if(!OneTouch)direction.SelectedIndex=0;
             applying=true;
             try
@@ -151,7 +155,7 @@ internal sealed partial class RoomPanel:StackPanel
             Reset();
             var items=capture.Discover().Where(CoreAudioCapture.IsXr18).ToArray();
             usb.ItemsSource=items;usb.SelectedIndex=items.Length==1?0:-1;
-            if(items.Length==0)status.Text="Chưa thấy XR18 USB • cần 48 kHz và 18 đầu vào.";
+            if(items.Length==0)status.Text=OperatingSystem.IsWindows()?"Chưa thấy driver ASIO X AIR • cần 18 vào / 18 ra, 48 kHz.":"Chưa thấy XR18 USB • cần 48 kHz và 18 đầu vào.";
         }
         catch(Exception e){status.Text=e.Message;}
         if(Smart)Draw([],[],0,0);
@@ -160,18 +164,23 @@ internal sealed partial class RoomPanel:StackPanel
     public void Connect(Mixer? current)
     {
         if(current==mixer)return;
+        Array.Clear(receivedFaders);
         mixer=current;
         if(!Demo){if(active!=null)Stop();else Reset();}
     }
-    public void Stop()=>active?.Cancel();
-    public void Leave(){Stop();preview=null;consent.IsChecked=confirm.IsChecked=false;Enable();}
-    public void Shutdown(){Stop();if(active==null)desk?.Dispose();}
+    public void Stop(){StopSoundcheck();active?.Cancel();}
+    public void Leave(){EndRemote();Stop();preview=null;consent.IsChecked=confirm.IsChecked=false;Enable();}
+    public void Shutdown(){EndRemote();CloseSoundcheck();Stop();if(active==null)desk?.Dispose();}
     void Reset()
     {
         if(applying)return;
+        scores.Text="";
+        identityChannel=0;
         muteFour.IsChecked=false;setupInfo.Text="";
         ClearCheck();
         lastFrame=null;peakFrame=null;watched=[];
+        liveGain.Reset();
+        emptyRoom=null;currentRoom=null;
         stage.IsVisible=chart.IsVisible=Smart;
         channelList.Height=Smart?140:208;
         busRow.IsVisible=alarm.IsVisible=Shield;
@@ -186,7 +195,7 @@ internal sealed partial class RoomPanel:StackPanel
         preview=null;quality.Text="";consent.IsChecked=confirm.IsChecked=false;
         foreach(var x in inputs)x.detail.Text="—";
         desk?.Dispose();desk=null;
-        status.Text=Demo?"Dữ liệu minh họa • không kết nối, không phát âm.":"Đo thử chỉ đọc • cần kết nối LAN để ghi.";
+        if(player==null)status.Text=Demo?"Mô phỏng • không ghi XR18. Mở WAV để nghe bản thu.":"Đo thử chỉ đọc • cần kết nối LAN để ghi.";
         memory=null;
         try
         {
@@ -206,6 +215,9 @@ internal sealed partial class RoomPanel:StackPanel
         consent.IsEnabled=listen.IsEnabled && preview!=null && desk!=null && (!Smart || memory!=null);
         start.IsEnabled=consent.IsEnabled && consent.IsChecked==true;
         stop.IsEnabled=!idle;confirm.IsEnabled=idle && pending;
+        learnMix.IsEnabled=idle && pending && lastFrame!=null;
+        useStyle.IsEnabled=idle && !pending && FxMode;
+        if(!pending)learnMix.IsChecked=false;
         undo.IsEnabled=keep.IsEnabled=confirm.IsEnabled && confirm.IsChecked==true;
         OneButtons(idle,pending);
         BoardVisibility();
@@ -214,6 +226,11 @@ internal sealed partial class RoomPanel:StackPanel
     void History(){RefreshBoard();history.Text=desk?.Pending==true?string.Join("\n",desk.Recorded.Reverse()):"Chưa có thay đổi cần hoàn tác.";}
     void Show(RoomFrame f,int cycle,bool previewing)
     {
+        if(Demo || previewing)
+        {
+            foreach(var r in f.Rows)liveGain.Observe(new(r.Source.Channel,r.Source.Level,r.Source.Peak));
+            liveGain.ObserveMain(f.MainPeak);
+        }
         quality.Text=$"Lượt {cycle}   •   Main {f.Main:F1} dBFS   /   RTA {f.Rta:F1} dBFS   •   {f.Valid} ô tin cậy   •   Đỉnh Main / RTA {f.MainPeak:F1} / {f.RtaPeak:F1} dBFS   •   "+
             (Demo?"Nhãn và số đo giả lập":"YAMNet trên máy • điểm AI không phải xác suất đúng");
         foreach(var r in f.Rows)
@@ -262,10 +279,11 @@ internal sealed partial class RoomPanel:StackPanel
     }
     async Task Run(Button action)
     {
-        if(active!=null || !action.IsEnabled)return;
+        if(active!=null || !action.IsEnabled || player!=null)return;
         using var cancel=new CancellationTokenSource();
         var token=cancel.Token;var owner=mixer;
         Avalonia.Threading.DispatcherTimer? plot=null;
+        if(action==start || action==listen || action==findSources)liveGain.Reset();
         active=cancel;Enable();Busy?.Invoke(true);
         try
         {
@@ -311,16 +329,29 @@ internal sealed partial class RoomPanel:StackPanel
             }
             if(action==undo || action==keep)
             {
+                var approved=action==keep && learnMix.IsChecked==true && lastFrame!=null;
+                var sample=approved?lastFrame!.Rows.Where(r=>desk!.ConsoleFader(r.Source.Channel)!=null)
+                    .Select(r=>(r.Source.Kind,BandLevels.Db(desk!.ConsoleFader(r.Source.Channel)!.Value))).ToArray():[];
                 if(action==undo){if(!Demo)Writing?.Invoke();await desk!.Undo(true,_=>{},token);}
                 else if(AutoFour && desk!.HasSetup)await desk.KeepAutoFx(true,token);
                 else desk!.Keep(true);
+                if(approved)RememberMix(sample);
+                learnMix.IsChecked=false;
                 if(Smart)
                 {
                     if(!AutoFour || !Demo){desk!.Dispose();desk=new(Demo?null:mixer,folder);}
-                    lastFrame=null;peakFrame=null;watched=[];preview=null;
+                    lastFrame=null;peakFrame=null;watched=[];
+                    liveGain.Reset();
+                    emptyRoom=null;currentRoom=null;preview=null;
                 }
                 if(Adaptive)alarm.Text="Phiên đã kết thúc • đo lại trước khi chạy tự động.";
                 status.Text=action==undo?"Đã trả lại thiết lập trước phiên.":"Đã giữ bản phối và xóa lịch sử hoàn tác.";
+                return;
+            }
+            if(action==guided)
+            {
+                if(solos.Count==detected.Length)liveGain.Reset();
+                await GuidedCheck(token);
                 return;
             }
             if(action==findSources || action==soloCheck)
@@ -435,7 +466,11 @@ internal sealed partial class RoomPanel:StackPanel
                 {
                     foreach(var item in chosenLocks)
                         if(!desk!.TryLock(item.channel,item.key))throw new IOException("Chưa khóa được thông số. Đã dừng.");
-                    if(Checking)reference=desk!.CheckLevels(initial!.Rows.Select(r=>r.Source).ToArray());
+                    if(Checking)
+                    {
+                        reference=desk!.CheckLevels(initial!.Rows.Select(r=>r.Source).ToArray());
+                        scores.Text=(Demo?"Mô phỏng • ":"")+"Trước • "+(MixScore.Measure(initial,reference)?.Summary??"Thiếu dữ liệu")+" • Chờ đo lại";
+                    }
                     liveLocks=true;RefreshBoard();
                 }
                 status.Text=Timing || Dynamic?"Đang nghe • chờ 3 lượt.":"Đang nghe • chưa đủ hai lượt.";
@@ -462,7 +497,15 @@ internal sealed partial class RoomPanel:StackPanel
                             {Voice=new(singer.sample.Issue,singer.space,true,true,true)},new(roles[i],.89),38,new(-56,-22,-13),singer.sample);
                     return new RoomRow(new(x.ch,roles[i]==Instrument.Unknown?guessed:roles[i],i==0?(lift?-32:-26):-21,-15,i==0?(lift?-4:1):5),new(FxMode && auto && i==0 && (cycle-1)%(CombineFx?18:10)<4?Instrument.Speech:guessed,.84),38,i==0?new(-56,-22,-17):new(-51,-18,-15));
                 }).ToArray(),-14,-18):await Task.Run(()=>RoomFusion.Measure(data,route,model!.Predict,roles,ct,singers),ct);
-                ct.ThrowIfCancellationRequested();lastFrame=frame;Show(frame,cycle,!auto);
+                ct.ThrowIfCancellationRequested();lastFrame=frame;
+                ObserveRoom(frame,demo);
+                Show(frame,cycle,!auto);
+                if(auto && frame.Rows.Any(r=>r.Fault!=SignalFault.Clear && !(r.Fault==SignalFault.Lost && IsMic(r.Source.Kind))))
+                {
+                    desk!.PauseLive();
+                    status.Text="Tạm giữ chỉnh tự động • kiểm tra nguồn USB và dây tín hiệu.";
+                    return true;
+                }
                 FxCue[] cues=[];
                 FxAcoustics env=new(0,null);
                 if(FxMode)
@@ -471,7 +514,7 @@ internal sealed partial class RoomPanel:StackPanel
                     {
                         desk!.PauseLive();status.Text="Tạm giữ • thiếu dữ liệu phòng, chờ tín hiệu.";return true;
                     }
-                    env=demo?new FxAcoustics(100,.32):await Task.Run(()=>FxAnalysis.Analyze(data,route),ct);
+                    env=demo?new FxAcoustics(100,.32):frame.Environment??new(0,null);
                     ct.ThrowIfCancellationRequested();
                     cues=AnalyzeFx(frame,env,cycle,auto,demo);
                 }
@@ -619,7 +662,7 @@ internal sealed partial class RoomPanel:StackPanel
                     }
                 }while(await Process([],token));
             }
-            else await capture.ListenRoom((UsbDevice)usb.SelectedItem!,route,Process,token,CheckReserve,watch,watch==null?null:Respond,Smart?peaks=>Volatile.Write(ref peakFrame,peaks):null,monitorPorts);
+            else await capture.ListenRoom((UsbDevice)usb.SelectedItem!,route,Process,token,CheckReserve,watch,watch==null?null:Respond,Smart?peaks=>Volatile.Write(ref peakFrame,peaks):null,monitorPorts,liveGain);
         }
         catch(OperationCanceledException){preview=null;status.Text=configuringOne || action==setupFour || action==restoreFour?
             "Đã dừng FX • giữ loa tắt và kiểm tra bản sao trước khi khôi phục.":"Đã dừng • kiểm tra lịch sử trước khi tiếp tục.";}

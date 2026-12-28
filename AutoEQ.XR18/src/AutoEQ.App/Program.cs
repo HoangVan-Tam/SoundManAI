@@ -19,12 +19,17 @@ public sealed class Program : Avalonia.Application
     public static void Main(string[] args)
     {
         System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
+        if(args.FirstOrDefault()=="--soak")
+        {
+            Environment.ExitCode=SoakCheck.Run(args).GetAwaiter().GetResult();
+            return;
+        }
         if (args.FirstOrDefault()=="--bench-read")
         {
             Environment.ExitCode=BenchCheck.Run(args).GetAwaiter().GetResult();
             return;
         }
-        AppBuilder.Configure<Program>().UseAvaloniaNative().UseSkia()
+        AppBuilder.Configure<Program>().UsePlatformDetect()
             .StartWithClassicDesktopLifetime(args);
     }
 
@@ -36,7 +41,7 @@ public sealed class Program : Avalonia.Application
 
     public override void OnFrameworkInitializationCompleted()
     {
-        var vm = new Dashboard(new Xr18Connection());
+        var vm = new Dashboard(new Xr18Connection(monitorFaders:true));
         var host = new TextBox { Watermark = "Địa chỉ IPv4 của bàn trộn", FontSize = 17 };
         var button = new Button { Content = "Kết nối", Padding = new Thickness(24,10) };
         var status = new TextBlock { FontSize = 20, Foreground = Brushes.Turquoise };
@@ -210,18 +215,33 @@ public sealed class Program : Avalonia.Application
         assistant.Navigate+=()=>tabs.SelectedIndex=8;
         if(wizard!=null) wizard.Navigate+=index=>tabs.SelectedIndex=index;
         tabs.SelectionChanged+=(_,args)=> { if (args.Source==tabs) { if(tabs.SelectedItem!=aiTab)ai.Leave(); if(tabs.SelectedItem!=bandTab)band.Leave(); if(tabs.SelectedItem!=multiTab) multi.Leave(); if(tabs.SelectedItem!=antiTab) anti.Leave(); if(tabs.SelectedItem!=autoTab) auto.Leave(); if(tabs.SelectedItem!=feedbackTab) feedback.Leave(); wizard?.Invalidate(); commission.Disarm(); } };
+        var syncPanel=new SyncPanel(folder);
         var connection=new Expander { Header="Kết nối bàn trộn", HorizontalAlignment=Avalonia.Layout.HorizontalAlignment.Stretch,
-            Content=new StackPanel { Spacing=8, Children={host,button,status,details,change} } };
+            Content=new StackPanel { Spacing=8, Children={host,button,status,details,change,syncPanel} } };
+        connection.PropertyChanged+=(_,e)=>{
+            if(e.Property==Expander.IsExpandedProperty || e.Property==Control.IsVisibleProperty)syncPanel.Disarm();
+        };
         var shell=new UnifiedShell(tabs,ai,connection);
+        var halt=new Button{Content="Dừng ghi XR18",Background=Brushes.DarkRed};
+        shell.Children.Insert(1,halt);
+        halt.Click+=(_,_)=>{
+            if(vm.Current.Device is not {} device)return;
+            Xr18Connection.StopWrites(device);
+            Render();
+        };
         var window = new Window
         {
-            Title="SoundMan AI   /   XR18    •    M51", Width=1280, Height=850, MinWidth=960,
+            Title="SoundMan AI   /   XR18    •    M83", Width=1280, Height=850, MinWidth=960,
             Background=Brush.Parse("#0C141F"),
             Content=new ScrollViewer { Content=shell }
         };
         void Render()
         {
-            shell.Connection.Text=vm.Current.Device==null?"○  Chưa kết nối":"●  "+vm.Current.Device.Name;
+            bool blocked=vm.Current.Device is {} connected && Xr18Connection.WriteBlock(connected)!=null;
+            halt.IsVisible=vm.Current.Device!=null;
+            halt.IsEnabled=!blocked;
+            halt.Content=blocked?"Đã khóa ghi • Kiểm tra trong Cài đặt":"Dừng ghi XR18";
+            shell.Connection.Text=blocked?"⚠ Đã khóa ghi":vm.Current.Device==null?"○  Chưa kết nối":"●  "+vm.Current.Device.Name;
             ai.Connect(vm.Current.Device);band.Connect(vm.Current.Device);
             multi.Connect(vm.Current.Device);
             anti.Connect(vm.Current.Device);
@@ -233,13 +253,18 @@ public sealed class Program : Avalonia.Application
             if (watchMixer && vm.Current.Device == null) measurement.Stop();
             host.IsEnabled = !vm.Running;
             button.Content = vm.Running ? "Ngắt kết nối" : "Kết nối";
-            status.Text = vm.Current.Status;
+            status.Text = blocked?"Đã khóa ghi • "+Xr18Connection.WriteBlock(vm.Current.Device!)+" Kiểm tra bàn trộn rồi ngắt và kết nối lại.":vm.Current.Status;
             details.Text = vm.Current.Device is {} m ? $"{m.Name}   /   {m.Model}   /   Phiên bản {m.Firmware}   /   {m.Address}" : "";
             change.Text = vm.LastChange;
+            syncPanel.Receive(vm.Current);
+            if(vm.Current.Path is {} path)ai.ObserveFader(path,vm.Current.Values);
         }
         vm.PropertyChanged += (_, _) => Render();
-        button.Click += async (_, _) => await vm.ToggleAsync(host.Text);
-        window.Closed += (_, _) => { ai.Shutdown();band.Shutdown(); stage.Stop(); multi.Shutdown(); anti.Shutdown(); auto.Shutdown(); feedback.Stop(); music.Stop(); live.Stop(); commission.Disconnect(); wizard?.Stop(); mixerEq.Stop(); mainEq.Stop(); subEq.Stop(); measurement.Stop(); audio.Stop(); vm.Stop(); };
+        button.Click += async (_, _) => { if(vm.Running)syncPanel.Disconnect(); await vm.ToggleAsync(host.Text); };
+        window.Closed += (_, _) => { syncPanel.Disconnect(); ai.Shutdown();band.Shutdown(); stage.Stop(); multi.Shutdown(); anti.Shutdown(); auto.Shutdown(); feedback.Stop(); music.Stop(); live.Stop(); commission.Disconnect(); wizard?.Stop(); mixerEq.Stop(); mainEq.Stop(); subEq.Stop(); measurement.Stop(); audio.Stop(); vm.Stop(); };
+        var launchArgs=Environment.GetCommandLineArgs();
+        if(launchArgs.Length>2 && launchArgs[1]=="--soundcheck")
+            window.Opened+=(_,_)=>ai.LoadSoundcheck(launchArgs.Skip(2));
         window.KeyDown += (_, e) =>
         {
             if (e.Key == Avalonia.Input.Key.Escape) { ai.Stop();band.Stop(); stage.Stop(); multi.Stop(); anti.Stop(); auto.Stop(); feedback.Stop(); music.Stop(); live.Stop(); commission.Stop(); wizard?.Stop(); measurement.Stop(); mixerEq.Stop(); }
@@ -261,6 +286,7 @@ internal sealed class Dashboard(IMixerConnection connection) : INotifyPropertyCh
 
     private void Update(ConnectionEvent item)
     {
+        if(item.Values?.OfType<float>().Any(v=>!float.IsFinite(v))==true)return;
         Current = item;
         if (item.Device == null) LastChange = "";
         if (item.Path != null) LastChange = $"Cập nhật gần nhất   {item.Path}   {JsonSerializer.Serialize(item.Values)}";

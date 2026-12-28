@@ -17,6 +17,28 @@ public class IntegratedLiveTests
         d.StepIntegrated(sources,stats,peak,-18,[new(1,voice,-19)],Genre.Ballad,new(100,.32),new VoiceSpace[16],guard??(()=>{}),ct);
 
     [Fact]
+    public async Task SingingDucksAndPauseRestoresExactFader()
+    {
+        using var w=new MockStrip();
+        using var d=new BandDesk(null,"",w);
+        await Arm(d);
+        var clean=sources.Select(s=>s with{Excess=0}).ToArray();
+        Task Step(bool pause)=>d.StepIntegrated(clean,stats,-14,-18,
+            [new FxCue(1,pause?VocalActivity.Unknown:VocalActivity.Singing,-19){Pause=pause,SendCut=pause?6:3}],
+            Genre.Ballad,new(100,.32),new VoiceSpace[16],()=>{},default);
+        string key="/ch/02/mix/fader";
+        var initial=w.Values[key]=.5f;
+        await Step(false);
+        Assert.Equal(initial,w.Values[key]);
+        await Step(false);
+        Assert.Equal(BandLevels.Db(initial)-.5,BandLevels.Db(w.Values[key]),3);
+        for(int i=0;i<8;i++)await Step(true);
+        Assert.Equal(initial,w.Values[key]);
+        Assert.Contains(d.Recorded,s=>s.Contains("Trả mức"));
+        Assert.Equal(0,w.Values["/ch/01/mix/10/level"]);
+    }
+
+    [Fact]
     public async Task MixEffectsAlarmAndReverseUndo()
     {
         using var w=new MockStrip();

@@ -57,6 +57,7 @@ internal sealed partial class RoomPanel
                 }).ToArray();
             }
             var data=await capture.CaptureCheck((UsbDevice)usb.SelectedItem!,watch,ct);
+            liveGain.Add(data,18,ports);
             return await Task.Run(()=>LiveScan.Read(data,ports,model.Predict,ct),ct);
         }
         var first=await Read(1);
@@ -115,10 +116,17 @@ internal sealed partial class RoomPanel
             }
             ct.ThrowIfCancellationRequested();
             if(frame.MainPeak> -12 || frame.RtaPeak> -12 || frame.Rows.Any(r=>r.Source.Peak> -12))
-                throw new IOException("Đỉnh vượt −12 dBFS. Kiểm tra Gain trước khi phối âm.");
+            {
+                liveGain.ObserveMain(frame.MainPeak);
+                foreach(var row in frame.Rows)liveGain.Observe(new(row.Source.Channel,row.Source.Level,row.Source.Peak));
+                var hot=frame.Rows.Select(r=>r.Source).MaxBy(s=>s.Peak);
+                throw new IOException(hot!=null && hot.Peak> -12?
+                    $"{hot.Label} • {new CheckLevel(hot.Channel,hot.Level,hot.Peak).Gain}":
+                    $"{(frame.MainPeak> -12?"Main LR":"RTA")} vượt −12 dBFS. Kiểm tra mức trước khi phối âm.");
+            }
             if(frame.Valid==0 || frame.Rows.Any(r=>r.Source.Level< -55))continue;
             ReviewCheck(frame,paths,data);
-            preview=lastFrame=frame;Show(frame,0,true);
+            preview=lastFrame=frame;ObserveRoom(frame,Demo);Show(frame,0,true);
             Phase("4/4 • Đã đo phòng • đang khởi động phối âm và chống hú.");
             return;
         }

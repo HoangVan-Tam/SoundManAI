@@ -8,7 +8,12 @@ public class AudioTests
     [Fact]
     public void NativeDeviceEnumeration()
     {
-        if (!OperatingSystem.IsMacOS()) return;
+        if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsWindows())
+        {
+            var error = Assert.Throws<IOException>(() => new CoreAudioCapture().Discover());
+            Assert.Equal(CoreAudioCapture.UnsupportedMessage, error.Message);
+            return;
+        }
         var inputs = new CoreAudioCapture().Discover();
         Console.WriteLine($"CoreAudio returned {inputs.Length} USB inputs");
         Assert.All(inputs, d => Assert.True(d.Inputs > 0));

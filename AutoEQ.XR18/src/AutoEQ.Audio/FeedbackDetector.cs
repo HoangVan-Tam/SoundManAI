@@ -15,6 +15,7 @@ public sealed class FeedbackDetector
     private long held, clips;
     public FeedbackReading Current { get; private set; }=new(FeedbackState.Listening);
     public FeedbackReading? Candidate { get; private set; }
+    public bool EarlyWarning {get;private set;}
     public int Events { get; private set; }
     public void Dismiss()
     {
@@ -24,6 +25,7 @@ public sealed class FeedbackDetector
 
     private void Reset(FeedbackState state)
     {
+        EarlyWarning=false;
         anchor=0;
         held=0;
         recent.Clear();
@@ -86,6 +88,7 @@ public sealed class FeedbackDetector
             if(point.Db>initial+.25) rising++;
             initial=point.Db;
         }
+        EarlyWarning=seconds>=.20 && growth>=3 && rising>=3 && p.Db>=-45;
         bool alert=seconds>=.45 && growth>=6 && rising>=4 && p.Db>=-35;
         var state=alert?FeedbackState.Rising:seconds>=1?FeedbackState.Sustained:FeedbackState.Tracking;
         var now=new FeedbackReading(state,p.Hz,p.Db,contrast,growth,seconds);

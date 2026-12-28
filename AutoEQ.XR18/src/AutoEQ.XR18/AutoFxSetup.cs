@@ -27,8 +27,40 @@ public sealed partial class BandDesk
     {
         if(SetupPath is {} file)setupBackup=JsonSerializer.Deserialize<FxSetupBackup>(File.ReadAllBytes(file));
         if(setupBackup==null || setupBackup.Owner!=mixer)throw new IOException("Bản FX không thuộc đúng XR18.");
+        if(setupBackup.Channels==null || setupBackup.Initial==null)throw new IOException("Thiếu dữ liệu gốc FX.");
         CheckMics(setupBackup.Channels);
+        ValidateSnapshot(setupBackup.Initial,setupBackup.Channels);
+        if(setupBackup.Ready!=null)ValidateSnapshot(setupBackup.Ready,setupBackup.Channels);
         return setupBackup;
+    }
+    static void ValidateSnapshot(Dictionary<string,FxNumber> data,int[] channels)
+    {
+        int count=0;
+        int Require(string key,bool? integer=null,int max=255)
+        {
+            count++;
+            if(!data.TryGetValue(key,out var v) || integer!=null && integer!=v.Integer ||
+                !float.IsFinite(v.Value) || v.Value<0 ||
+                (v.Integer?v.Value>max || v.Value!=(int)v.Value:v.Value>1))
+                throw new IOException($"Bản lưu FX thiếu hoặc sai giá trị {key}. Chưa ghi mixer.");
+            return (int)v.Value;
+        }
+        for(int s=1;s<=4;s++)
+        {
+            int type=Require($"/fx/{s}/type",true,AutoFxMap.Counts.Length-1);
+            for(int p=1;p<=AutoFxMap.Counts[type];p++)Require(AutoFxMap.Key(s,p));
+            Require(ReturnKey(s),true,1);
+            Require($"/rtn/{s}/mix/fader",false);
+            Require($"/rtn/{s}/mix/lr",true,1);
+            Require($"/fxsend/{s}/mix/fader",false);
+            Require($"/fxsend/{s}/mix/on",true,1);
+            foreach(int ch in channels)
+            {
+                Require(TapKey(ch,s),true);
+                Require(RackKey(ch,s),false);
+            }
+        }
+        if(count!=data.Count)throw new IOException("Bản lưu FX chứa trường không xác định.");
     }
     static void CheckMics(int[] channels)
     {
@@ -157,6 +189,7 @@ public sealed partial class BandDesk
                 if(await wire.Read($"/config/chlink/{i}-{i+1}",true,ct)!=0)
                     throw new IOException($"CH {n:00} ghép stereo.");
             }
+            ValidateSnapshot(initial,channels);
             var backup=new FxSetupBackup(mixer,channels.ToArray(),initial);
             Persist(backup);
             ClearMarks();ClearRepeats();

@@ -16,8 +16,17 @@ public sealed partial class CoreAudioCapture : IAudioCapture, IMeasurementCaptur
     [DllImport(Lib)] private static extern int ae_read(IntPtr session, [Out] float[] data, int capacity, out uint drops);
     [DllImport(Lib)] private static extern void ae_close(IntPtr session);
 
+    public const string UnsupportedMessage = "Đo bằng tín hiệu phát thử yêu cầu CoreAudio trên macOS. Windows hỗ trợ thu ASIO 18 kênh.";
+
+    private static void EnsureSupported()
+    {
+        if (!OperatingSystem.IsMacOS()) throw new IOException(UnsupportedMessage);
+    }
+
     public UsbDevice[] Discover()
     {
+        if(OperatingSystem.IsWindows())return WindowsAsio.Discover();
+        EnsureSupported();
         var ptr = ae_devices();
         if (ptr == IntPtr.Zero) throw new IOException("CoreAudio không tìm được danh sách thiết bị");
         try
@@ -29,6 +38,7 @@ public sealed partial class CoreAudioCapture : IAudioCapture, IMeasurementCaptur
     }
 
     public static bool IsXr18(UsbDevice device) =>
+        device.Uid=="asio:"+device.Name && WindowsAsioName.Match(device.Name) ||
         device.Name.Replace(" ", "").Replace("-", "").Contains("XR18", StringComparison.OrdinalIgnoreCase);
 
     public static void Check(UsbDevice device)
@@ -91,6 +101,11 @@ public sealed partial class CoreAudioCapture : IAudioCapture, IMeasurementCaptur
 
     private async Task ReadInput(UsbDevice device, Action<float[],int> consume, CancellationToken token)
     {
+        if(OperatingSystem.IsWindows())
+        {
+            await WindowsAsio.Capture(device,consume,token);
+            return;
+        }
         await Permission(token);
         await Task.Run(() =>
         {
@@ -135,6 +150,7 @@ public sealed partial class CoreAudioCapture : IAudioCapture, IMeasurementCaptur
 
     private static async Task Permission(CancellationToken token)
     {
+        EnsureSupported();
         token.ThrowIfCancellationRequested();
         int permission = ae_permission(1);
         while (permission == 0)
@@ -156,6 +172,7 @@ public sealed partial class CoreAudioCapture : IAudioCapture, IMeasurementCaptur
         route.Validate();
         Check(device);
         if (!IsXr18(device)) throw new IOException("Để phát tín hiệu đo, thiết bị USB phải có tên chứa XR18.");
+        EnsureSupported();
         if (ae_permission(0) != 1)
         {
             await Permission(token);

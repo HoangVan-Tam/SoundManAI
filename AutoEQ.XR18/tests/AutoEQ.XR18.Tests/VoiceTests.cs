@@ -30,6 +30,22 @@ public class VoiceTests
         Assert.True(initial.Same(await wire.Controller(pair[0]).ReadAsync(default)));
     }
     [Fact]
+    public async Task ManualFaderSurvivesLiveUpdatesAndUndo()
+    {
+        using var desk=new BandDesk(null,"");
+        var pair=Sources();
+        await Start(desk,pair);
+        for(int i=0;i<10;i++)await desk.StepComplete(pair,stats,-14,-18,default);
+        Assert.NotEqual(.5f,desk.ConsoleFader(2));
+        Assert.True(desk.TakeFader(2,.48f));
+        for(int i=0;i<6;i++)await desk.StepComplete(pair,stats,-14,-18,default);
+        Assert.Equal(.48f,desk.ConsoleFader(2));
+        await desk.Undo(true,_=>{},default);
+        Assert.Equal(.48f,desk.ConsoleFader(2));
+        Assert.False(desk.Pending);
+    }
+
+    [Fact]
     public async Task ConfirmationAndLocks()
     {
         using var desk=new BandDesk(null,"");

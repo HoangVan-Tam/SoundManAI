@@ -1,0 +1,29 @@
+<Project DefaultTargets="Package">
+  <PropertyGroup>
+    <Bin>$(MSBuildThisFileDirectory)..\bin</Bin>
+    <Stage>$(Bin)\publish-$([System.Guid]::NewGuid())</Stage>
+    <Installer>$(Bin)\SoundManAI-0.83.0-win-x64.exe</Installer>
+  </PropertyGroup>
+  <Target Name="Package">
+    <Exec Command="dotnet publish ../src/AutoEQ.App -c Release -r win-x64 --self-contained true -o &quot;$(Stage)&quot; -v:q" />
+    <ItemGroup>
+      <Payload Include="$(Stage)\**\*" />
+    </ItemGroup>
+    <GetFileHash Files="@(Payload)" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="Hashed"/>
+    </GetFileHash>
+    <ItemGroup>
+      <Rows Include="@(Hashed)">
+        <Relative>$([MSBuild]::MakeRelative('$(Stage)', '%(Hashed.FullPath)'))</Relative>
+      </Rows>
+    </ItemGroup>
+    <WriteLinesToFile File="$(Stage)\manifest.sha256" Lines="@(Rows->'%(FileHash)  %(Relative)')" Overwrite="true" Encoding="UTF-8"/>
+    <ZipDirectory SourceDirectory="$(Stage)" DestinationFile="$(Stage).zip" />
+    <Exec Command="&quot;$(WINDIR)\Microsoft.NET\Framework64\v4.0.30319\csc.exe&quot; /nologo /codepage:65001 /target:winexe /platform:x64 /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Windows.Forms.dll /r:Microsoft.CSharp.dll &quot;/resource:$(Stage).zip,payload.zip&quot; &quot;/out:$(Installer)&quot; Setup.cs"/>
+    <Exec Command="&quot;$(Installer)&quot; --verify" />
+    <GetFileHash Files="$(Installer)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="Checksum"/>
+    </GetFileHash>
+    <Message Importance="High" Text="$(Installer) SHA256 $(Checksum)"/>
+  </Target>
+</Project>

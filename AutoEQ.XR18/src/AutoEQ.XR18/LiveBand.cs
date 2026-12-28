@@ -6,6 +6,7 @@ public sealed partial class BandDesk
     private readonly Dictionary<int,BandChange> last=[];
     private readonly Dictionary<int,EqState> eqBaseline=[];
     private readonly HashSet<int> previous=[];
+    public SectionTracker Passage {get;private set;}=new();
     private bool armed,twoWay,combined;
     private readonly Dictionary<int,int> deficits=[];
     public string LiftStatus {get;private set;}="";
@@ -18,7 +19,7 @@ public sealed partial class BandDesk
             foreach(var s in sources)mock.Values.TryAdd($"/ch/{s.Channel:00}/mix/{slot+6:00}/level",BandLevels.Raw(twoWay && s.Kind==Instrument.Lead?-22:-15));
         await Prepare(sources,slot,false,true,token);
         approved=false;
-        last.Clear();previous.Clear();eqBaseline.Clear();
+        ducked.Clear();last.Clear();previous.Clear();eqBaseline.Clear();
         foreach(var (c,d,_) in plan)
         {
             last.Add(c.Source.Channel,c with{NextFader=c.Fader,NextSend=c.Send});
@@ -27,7 +28,7 @@ public sealed partial class BandDesk
         plan.Clear();armed=true;
     }
 
-    public void PauseLive(){timeTrend.Clear();rackTrend.Clear();proposedFx.Clear();fxTrend.Clear();masked.Clear();wetStreak.Clear();previous.Clear();deficits.Clear();streak.Clear();stable.Clear();}
+    public void PauseLive(){singingRounds=restRounds=0;Passage=new();timeTrend.Clear();rackTrend.Clear();proposedFx.Clear();fxTrend.Clear();masked.Clear();wetStreak.Clear();previous.Clear();deficits.Clear();streak.Clear();stable.Clear();}
 
     public async Task ArmFull(BandSource[] sources,int slot,bool consent,CancellationToken token)
     {
@@ -70,6 +71,9 @@ public sealed partial class BandDesk
         var leads=active.Where(s=>s.Kind==Instrument.Lead).ToArray();
         double aim=leads.Length>0?leads.Average(Output):active.Length>1?
             active.Select(s=>Output(s)-s.Kind.Offset()).Order().ElementAt((active.Length-1)/2):double.PositiveInfinity;
+        Passage.Observe(sources.Sum(s=>Math.Pow(10,s.Level/10)));
+        // Tighten only the accompaniment cut threshold, never authorize a lift.
+        double cutAim=aim+Passage.Advance(.5);
         bool vocal=sources.Any(s=>s.Voice!=null);
         if(sources.Any(s=>(s.Voice==null)!=(last[s.Channel].Source.Voice==null) ||
             s.Voice!=null && (s.Kind is not (Instrument.Lead or Instrument.Backing) || s.Voice.Focus!=last[s.Channel].Source.Voice!.Focus)))
@@ -104,7 +108,7 @@ public sealed partial class BandDesk
                 if(c.Slot>0 && s.Kind.Send() is double wet && send is >=-36 and <=-19 && send<wet-1)
                     c=c with{NextSend=BandLevels.Raw(send+.5)};
             }
-            else if(!vocal && s.Kind!=Instrument.Lead && Output(s)>aim+s.Kind.Offset()+2 && f>=-44.5 &&
+            else if(!vocal && s.Kind!=Instrument.Lead && Output(s)>cutAim+s.Kind.Offset()+2 && f>=-44.5 &&
                 history.Count(v=>v.NextFader!=v.Fader)<3)
                 c=c with{NextFader=BandLevels.Raw(f-.5)};
             if(!vocal && !lift && c.Slot>0 && s.Kind.Send() is double target && send>target+.5 && history.Count(v=>v.NextSend!=v.Send)<3)
@@ -125,7 +129,7 @@ public sealed partial class BandDesk
             }
             if(eq!=null || c.NextFader!=c.Fader || c.NextSend!=c.Send)plan.Add((c,d,eq));
         }
-        if(vocal)PlanVoiceBalance(active,aim,Output);
+        if(vocal)PlanVoiceBalance(active,cutAim,Output);
         previous.Clear();previous.UnionWith(hot);
         if(complete)
         {
@@ -149,6 +153,7 @@ public sealed partial class BandDesk
                 foreach(var k in stable.Keys.Where(k=>k.Item1==n).ToArray())stable.Remove(k);
             }
         }
+        if(liveCues is {Length:>0})PlanPriority(sources,liveCues,headroom);
         if(plan.Count>0)
         {
             if(combined)
@@ -159,7 +164,7 @@ public sealed partial class BandDesk
                     .Select(p=>p.change.Source.Channel).ToHashSet();
                 plan.RemoveAll(p=>p.change.Threshold is {} t && Relaxes(t) && lifted.Contains(p.change.Source.Channel));
             }
-            if(plan.Any(p=>p.change.Timing!=null || (p.change.Threshold is {} t?Relaxes(t):p.change.Source.Excess<0)))guardLift?.Invoke();
+            if(plan.Any(p=>p.change.NextFader>p.change.Fader || p.change.Timing!=null || (p.change.Threshold is {} t?Relaxes(t):p.change.Source.Excess<0)))guardLift?.Invoke();
             token.ThrowIfCancellationRequested();
             approved=true;
             await CommitBatch(true,log,token,true);
@@ -175,7 +180,12 @@ public sealed partial class BandDesk
                 var f=await wire.Read(c.FaderKey,false,token);
                 var fx=c.Slot==0?0:await wire.Read(c.SendKey,false,token);
                 if(Math.Abs(f-c.NextFader)>.0011 || Math.Abs(fx-c.NextSend)>.0011)throw new IOException("Mixer vừa thay đổi.");
-                last[c.Source.Channel]=c with{Fader=f,NextFader=f,Send=fx,NextSend=fx};
+                if(c.Priority)
+                {
+                    if(c.NextFader<c.Fader)ducked[c.Source.Channel]=(c.Fader,f);
+                    else ducked.Remove(c.Source.Channel);
+                }
+                last[c.Source.Channel]=c with{Priority=false,Fader=f,NextFader=f,Send=fx,NextSend=fx};
                 if(eq!=null)eqBaseline[c.Source.Channel]=changed.Last(v=>v.Source.Channel==c.Source.Channel).After!;
             }
         }

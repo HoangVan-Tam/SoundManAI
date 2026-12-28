@@ -42,6 +42,46 @@ public class DashboardTests
         Assert.False(d.Pending);
     }
     [Fact]
+    public async Task JournalShowsEachVerifiedChangeNewestFirstAndClearsOnUndo()
+    {
+        using var d=new BandDesk(null,"");
+        await Start(d);
+        for(int i=0;i<6;i++)await Tick(d);
+        var rows=d.Adjustments(2);
+        Assert.NotEmpty(rows);
+        Assert.Equal(rows.OrderByDescending(x=>x.Step),rows);
+        Assert.All(rows,r=>{
+            Assert.Equal("CH 02",r.Target);
+            Assert.NotEqual(r.Before,r.After);
+            Assert.NotEmpty(r.Reason);
+            Assert.True(r.Verified);
+        });
+        Assert.Contains(rows,r=>r.Control==LiveControl.Eq && r.Before.Contains("Hz") && r.After.Contains("3200"));
+        Assert.True(d.TryLock(2,LiveControl.Eq));
+        Assert.Contains(d.Adjustments(2),r=>r.Control==LiveControl.Eq && r.Locked);
+        Assert.Empty(d.Adjustments(3));
+        await d.Undo(true,_=>{},default);
+        Assert.Empty(d.Adjustments());
+    }
+
+    [Fact]
+    public async Task ManualFaderDoesNotEraseHistoricalLevels()
+    {
+        using var d=new BandDesk(null,"");
+        await Start(d);
+        for(int i=0;i<6;i++)await Tick(d);
+        var old=d.Adjustments(2).First(x=>x.Control==LiveControl.Fader);
+        Assert.True(d.TakeFader(2,.47f));
+        var row=d.Adjustments(2).First(x=>x.Control==LiveControl.Fader);
+        Assert.Equal(old.Before,row.Before);
+        Assert.Equal(old.After,row.After);
+        Assert.True(row.Locked);
+        Assert.Contains("chỉnh tay",row.Reason);
+        await d.Undo(true,_=>{},default);
+        Assert.Equal(.47f,d.ConsoleFader(2));
+    }
+
+    [Fact]
     public async Task MusicEqAndProtectionAreIndependent()
     {
         using var d=new BandDesk(null,"");
@@ -55,6 +95,7 @@ public class DashboardTests
         Assert.Single(memory.Read());
         Assert.Empty(d.BusCut(6));
         Assert.Contains("1000",d.Snapshot(1)!.Explanation);
+        Assert.Contains(d.Adjustments(1),r=>r.Control==LiveControl.Protection && r.Verified && !r.Locked);
         await d.Undo(true,_=>{},default);
     }
 }

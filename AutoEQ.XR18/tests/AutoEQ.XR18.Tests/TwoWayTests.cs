@@ -5,6 +5,22 @@ public class TwoWayTests
 {
     readonly BandSource[] pair=[new(1,Instrument.Lead,-32,-15,-4),new(2,Instrument.Electric,-21,-15,5)];
     [Fact]
+    public async Task LiveSectionUsesInputLevelsAndResetsOnPause()
+    {
+        using var desk=new BandDesk(null,"",new MockStrip());
+        var soft=pair.Select(s=>s with{Level=s.Level-8,Excess=0}).ToArray();
+        var loud=pair.Select(s=>s with{Excess=0}).ToArray();
+        await desk.ArmLive(soft,0,true,default);
+        await desk.StepLive(soft,_=>{},default);
+        await desk.StepLive(loud,_=>{},default);
+        Assert.Equal(0,desk.Passage.TrimDb);
+        await desk.StepLive(loud,_=>{},default);
+        Assert.Equal(-.5,desk.Passage.TrimDb);
+        desk.PauseLive();
+        Assert.Equal(0,desk.Passage.TrimDb);
+    }
+
+    [Fact]
     public async Task BothDirectionsAndUndo()
     {
         var w=new MockStrip();using var d=new BandDesk(null,"",w);

@@ -44,6 +44,22 @@ public class BandTests
         Assert.True((await wire.Controller(keys).ReadAsync(T)).Flat(1));
     }
     [Fact]
+    public async Task RecoveryDetectsFirstChannelConflictBeforeRestoringLastChannel()
+    {
+        var wire=new MockStrip();
+        using var run=new BandDesk(null,"",wire);
+        await run.Prepare([lead,bass],1,false,true,T);
+        await run.Apply(true,NoLog,T);
+        wire.Values["/ch/01/mix/07/level"]=.7f;
+        var last=wire.Values["/ch/16/mix/fader"];
+        Assert.NotEqual(.5f,last);
+        await Assert.ThrowsAsync<IOException>(()=>run.Undo(true,NoLog,T));
+        Assert.Equal(last,wire.Values["/ch/16/mix/fader"]);
+        Assert.Equal(.7f,wire.Values["/ch/01/mix/07/level"]);
+        Assert.True(run.Pending);
+    }
+
+    [Fact]
     public async Task RejectsStereoOrWrongFxOrMute()
     {
         var w=new MockStrip();using var run=new BandDesk(null,"",w);

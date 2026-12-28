@@ -31,7 +31,7 @@ internal sealed partial class StripWire:IFxSetupWire
     {
         using var socket=new UdpClient(AddressFamily.InterNetwork);
         socket.Connect(IPAddress.Parse(mixer.Address),10024);
-        await socket.SendAsync(new Osc(key,value.Argument).Encode(),ct);
+        await SessionSafety.Send(mixer,socket,new Osc(key,value.Argument).Encode(),ct);
         await Task.Delay(key.EndsWith("/type")?250:45,ct);
     }
     internal static string[] DecodeNode(byte[] bytes,string key)

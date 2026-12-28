@@ -13,8 +13,17 @@ public sealed record RoomRoute(int Mic,int Mix,int Delay,int[] Channels)
             throw new IOException("Chọn CH 1–16 riêng biệt, trùng số USB nguồn. Dành hai cổng khác nhau cho RTA và Main.");
     }
 }
-public sealed record RoomRow(BandSource Source,InstrumentVote Vote,int Points,Dynamics Stats,VoiceSample? Voice=null);
-public sealed record RoomFrame(double Main,double Rta,int Valid,RoomRow[] Rows,double MainPeak,double RtaPeak);
+public sealed record RoomRow(BandSource Source,InstrumentVote Vote,int Points,Dynamics Stats,VoiceSample? Voice=null)
+{
+    public SignalFault Fault {get;init;}
+    public bool EndsQuiet {get;init;}
+}
+public sealed record RoomFrame(double Main,double Rta,int Valid,RoomRow[] Rows,double MainPeak,double RtaPeak)
+{
+    public string PhaseHint {get;init;}="";
+    public RoomReading? Acoustics {get;init;}
+    public FxAcoustics? Environment {get;init;}
+}
 public static class RoomFusion
 {
     public const int Frames=192000;
@@ -30,10 +39,12 @@ public static class RoomFusion
             bins.Length>=100 && bins.Select(b=>(int)Math.Log2(b.Hz)).Distinct().Count()>=4;
         double baseline=reliable?Median(bins.Select(b=>b.Db)):0;
         var rows=new List<RoomRow>();
+        var probes=new Dictionary<int,float[]>();
+        string phaseHint="";
+        var mono=new float[Frames];
         foreach(int ch in route.Channels)
         {
             token.ThrowIfCancellationRequested();
-            var mono=new float[Frames];
             double sum=0,peak=0;
             for(int i=0;i<Frames;i++)
             {
@@ -64,7 +75,17 @@ public static class RoomFusion
                 if(points>=8)excess=Median(common)-baseline;
                 if(plan!=null)plan=plan with{RoomBusy=excess>=3 || points<8,Confirmed=points>=8 && plan.Confirmed};
             }
-            rows.Add(new(new(ch,role,level,20*Math.Log10(Math.Max(1e-6,peak)),excess){Voice=plan},vote,points,Dynamics.Measure(mono),voice));
+            if(role is Instrument.Lead or Instrument.Backing or Instrument.Speech)
+            {
+                var probe=mono.AsSpan(Frames-1024);
+                foreach(var (other,signal) in probes)
+                    if(MicOffset.Find(signal,probe) is {} lag)
+                        phaseHint=$"Kiểm tra pha CH {other:00}/{ch:00} • trễ tương đối {lag.Delay} mẫu"+(lag.Inverted?" • ngược cực":"");
+                probes[ch]=probe.ToArray();
+            }
+            double ending=0;
+            for(int i=Frames-24000;i<Frames;i++)ending+=mono[i]*mono[i];
+            rows.Add(new(new(ch,role,level,20*Math.Log10(Math.Max(1e-6,peak)),excess){Voice=plan},vote,points,Dynamics.Measure(mono),voice){EndsQuiet=ending<24000*1e-5,Fault=SignalInspection.Inspect(mono,true)});
         }
         double Peak(int port)
         {
@@ -72,14 +93,16 @@ public static class RoomFusion
             for(int i=port-1;i<data.Length;i+=18)peak=Math.Max(peak,Math.Abs(data[i]));
             return 20*Math.Log10(peak);
         }
-        return new(room.ReferenceRms,room.MicRms,reliable?bins.Length:0,rows.ToArray(),Peak(route.Mix),Peak(route.Mic));
+        var env=reliable?FxAnalysis.Analyze(data,route):null;
+        return new(room.ReferenceRms,room.MicRms,reliable?bins.Length:0,rows.ToArray(),Peak(route.Mix),Peak(route.Mic))
+        {PhaseHint=phaseHint,Environment=env,Acoustics=reliable?RoomReading.From(bins,env?.Tail):null};
     }
 }
 
 public sealed partial class CoreAudioCapture
 {
     public async Task ListenRoom(UsbDevice device,RoomRoute route,Func<float[],CancellationToken,Task<bool>> handle,CancellationToken token,Action<bool>? reportReserve=null,
-        RoomWatch? watch=null,Func<RoomAlarm,CancellationToken,Task>? respond=null,Action<double[]>? levels=null,int[]? monitorPorts=null)
+        RoomWatch? watch=null,Func<RoomAlarm,CancellationToken,Task>? respond=null,Action<double[]>? levels=null,int[]? monitorPorts=null,GainMonitor? gain=null)
     {
         route.Validate();Check(device);
         if(!IsXr18(device))throw new IOException("Cần XR18 USB.");
@@ -98,7 +121,7 @@ public sealed partial class CoreAudioCapture
         var spectrum=new SpectrumAnalyzer(4096,0,0);
         var ports=route.Channels.Append(route.Mic).Append(route.Mix).Concat(monitorPorts??[]).Distinct().ToArray();
         if(ports.Any(n=>n is <1 or >18))throw new IOException("Kiểm tra đường USB Monitor.");
-        float[] buffer=new float[RoomFusion.Frames*18];
+        float[] buffer=new float[RoomFusion.Frames*18],spare=new float[RoomFusion.Frames*18];
         int processing=0;bool roomWarned=false;
         async Task Produce()
         {
@@ -106,14 +129,26 @@ public sealed partial class CoreAudioCapture
             {
                 await ReadInput(device,(samples,n)=>{
                     var span=samples.AsSpan(0,n*18);
+                    gain?.Add(span,18,route.Channels);
                     meter.Add(span);spectrum.Add(span,18,route.Mic-1);
                     if(meter.Frames>=2400)
                     {
                         var f=meter.Finish(0) with{Spectrum=spectrum.Snapshot()};
-                        if(f.Invalid>0 || ports.Any(p=>f.Peaks[p-1]>=-3))throw new IOException("Lỗi mẫu hoặc đỉnh ≥ −3 dBFS. Kiểm tra gain.");
+                        if(f.Invalid>0)throw new IOException("Mẫu USB không hợp lệ. Dừng đo.");
                         levels?.Invoke(f.Peaks);
+                        gain?.ObserveMain(f.Peaks[route.Mix-1]);
+                        int hot=ports.MaxBy(p=>f.Peaks[p-1]);
+                        if(f.Peaks[hot-1]>=-3)
+                        {
+                            string name=hot==route.Mix?"Main LR":hot==route.Mic?"RTA":
+                                route.Channels.Contains(hot)?$"CH {hot:00}":$"Monitor USB {hot:00}";
+                            throw new IOException($"{name} • quá tải {f.Peaks[hot-1]:F1} dBFS. Đã dừng, kiểm tra mức đầu vào.");
+                        }
                         reportReserve?.Invoke(ports.All(p=>f.Peaks[p-1]<=-12));
-                        if(watch?.Adaptive!=true && detector.Add(f,route.Mic).State==FeedbackState.Rising && !roomWarned)
+                        var warning=detector.Add(f,route.Mic);
+                        if(gain!=null)gain.FeedbackHint=detector.EarlyWarning?
+                            $"RTA • Nguy cơ hú {warning.Hz:F0} Hz • tăng {warning.Growth:F1} dB":"";
+                        if(watch?.Adaptive!=true && warning.State==FeedbackState.Rising && !roomWarned)
                         {
                             if(watch==null)throw new IOException("Nghi hú. Hạ đường gây hú tại bàn ngay.");
                             roomWarned=true;Alarm(new([],"RTA nghi hú • chưa xác định nguồn",Environment.TickCount64));
@@ -129,7 +164,8 @@ public sealed partial class CoreAudioCapture
                         if(pos!=buffer.Length)continue;
                         if(Interlocked.Exchange(ref processing,1)!=0 || !queue.Writer.TryWrite((buffer,null,epoch)))
                             throw new IOException("Xử lý chậm. Giảm số kênh và thử lại.");
-                        buffer=new float[buffer.Length];pos=0;
+                        // processing is cleared only after the consumer releases the previous block.
+                        (buffer,spare)=(spare,buffer);pos=0;
                     }
                 },stop.Token);
             }

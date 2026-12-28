@@ -17,6 +17,36 @@ public class CheckProfileTests
         Assert.Throws<IOException>(()=>CheckProfile.Load(folder,true,p.Band,"Khác",1));
     }
     [Fact]
+    public void NamesFollowPhysicalChannelsAndOldFilesStillLoad()
+    {
+        var dir=Directory.CreateTempSubdirectory();
+        try
+        {
+            var names=Enumerable.Repeat("",16).ToArray();
+            names[1]="Đàn bass";
+            names[15]="MC phụ";
+            (p with{ChannelNames=names}).Save(dir.FullName,true);
+            CheckProfile Read()=>CheckProfile.Load(dir.FullName,true,p.Band,p.Venue,1);
+            Assert.Equal(names,Read().ChannelNames);
+            var path=CheckProfile.FileFor(dir.FullName,true,p.Band,p.Venue,1);
+            var json=System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+            Assert.True(json.Remove("ChannelNames"));
+            File.WriteAllText(path,json.ToJsonString());
+            Assert.All(Read().ChannelNames,name=>Assert.Empty(name));
+        }
+        finally{dir.Delete(true);}
+    }
+
+    [Fact]
+    public void InvalidNamesAreRejected()
+    {
+        Assert.Throws<IOException>(()=>(p with{ChannelNames=["A"]}).Validate());
+        Assert.False(ChannelIdentity.ValidName("MC\n1"));
+        Assert.False(ChannelIdentity.ValidName(new string('a',25)));
+        Assert.False(ChannelIdentity.ValidName(null));
+    }
+
+    [Fact]
     public void InvalidProfilesBlocked()
     {
         Assert.Throws<IOException>(()=>(p with{Rta=1}).Validate());

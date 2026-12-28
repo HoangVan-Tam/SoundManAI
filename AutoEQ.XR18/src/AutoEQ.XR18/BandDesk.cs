@@ -77,7 +77,7 @@ internal sealed partial class StripWire(Mixer mixer):IStrip
     {
         using var socket=new UdpClient(AddressFamily.InterNetwork);
         socket.Connect(IPAddress.Parse(mixer.Address),10024);
-        await socket.SendAsync(ParameterPacket(key,value),token);
+        await SessionSafety.Send(mixer,socket,ParameterPacket(key,value),token);
         await Task.Delay(50,token);
     }
 }
@@ -111,6 +111,9 @@ internal sealed partial class MockStrip:IStrip,IDisposable
 internal sealed record BandChange(BandSource Source,int Slot,float Fader,float Send,float NextFader,float NextSend,
     EqState? Before,EqState? After,int FxType)
 {
+    // Session-only flags. Recovery files contain intended writes, not proof of readback.
+    internal bool Verified {get;init;}
+    internal bool FaderTaken {get;init;}
     public string Root=>Source.Channel==17?"/rtn/aux":$"/ch/{Source.Channel:00}";
     public string FaderKey=>Root+"/mix/fader";
     public string SendKey=>Root+$"/mix/{6+Slot:00}/level";
@@ -126,8 +129,10 @@ internal sealed record BandChange(BandSource Source,int Slot,float Fader,float S
     public SharedEdit? Shared {get;init;}
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public RepeatEdit? Repeat {get;init;}
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Priority {get;init;}
     private Peq Filter=>Source.Cut??Source.LiveLift;
-    public string Display=>Repeat is {} rep?$"FX {rep.From.Slot} • Delay Feedback {rep.From.Percent}% → {rep.To.Percent}%":Shared is {} fx?$"FX {fx.From.Slot} • {(fx.From.Delay?"Delay Time":"Reverb Decay")} {fx.From.Ms} → {fx.To.Ms} ms":FxReason!=null?$"{Source.Label}   •   {FxReason}   •   FX {Slot}   {BandLevels.Label(Send)} → {BandLevels.Label(NextSend)} dB":Shield is {} hit?hit.Display:Timing is {} edit?$"{Source.Label}   {Source.Kind.Name()}   •   {edit.Display}":Threshold is {} t?$"{Source.Label}   {Source.Kind.Name()}   •   {t.Display}":$"{Source.Label}  {Source.Kind.Name()}    •    "+
+    public string Display=>Priority?$"{Source.Label} • {(NextFader<Fader?"Ưu tiên giọng hát":"Trả mức nhạc đệm")} • {BandLevels.Label(Fader)} → {BandLevels.Label(NextFader)} dB":Repeat is {} rep?$"FX {rep.From.Slot} • Delay Feedback {rep.From.Percent}% → {rep.To.Percent}%":Shared is {} fx?$"FX {fx.From.Slot} • {(fx.From.Delay?"Delay Time":"Reverb Decay")} {fx.From.Ms} → {fx.To.Ms} ms":FxReason!=null?$"{Source.Label}   •   {FxReason}   •   FX {Slot}   {BandLevels.Label(Send)} → {BandLevels.Label(NextSend)} dB":Shield is {} hit?hit.Display:Timing is {} edit?$"{Source.Label}   {Source.Kind.Name()}   •   {edit.Display}":Threshold is {} t?$"{Source.Label}   {Source.Kind.Name()}   •   {t.Display}":$"{Source.Label}  {Source.Kind.Name()}    •    "+
         (Before==null?"EQ giữ":$"EQ {Filter.Hz:F0} Hz   {Filter.Gain:+0.0;-0.0} dB   Q {Filter.Q:F1} ({(Filter.Gain>0?"bù dải thiếu":Source.Tone.Why)})")+
         $"    •    Fader {BandLevels.Label(Fader)} → {BandLevels.Label(NextFader)} dB    •    "+
         (Slot==0?"FX giữ":$"FX {Slot}   {BandLevels.Label(Send)} → {BandLevels.Label(NextSend)} dB");
@@ -304,6 +309,7 @@ public sealed partial class BandDesk:IDisposable
                 }
                 await Set(c,c.FaderKey,c.Fader,c.NextFader,token);
                 await Set(c,c.SendKey,c.Send,c.NextSend,token);
+                changed[^1]=changed[^1] with{Verified=true};
                 log($"{c.Source.Label} • đã ghi và đọc lại");
             }
         }
@@ -316,6 +322,7 @@ public sealed partial class BandDesk:IDisposable
         busy=true;
         try
         {
+            await CheckRecovery(token);
             while(changed.Count>0)
             {
                 var c=changed[^1];await Check(c,token);
@@ -324,7 +331,7 @@ public sealed partial class BandDesk:IDisposable
                     if(original==wanted)return;
                     var actual=await wire.Read(key,c.Timing?.Integer==true,token);
                     if(actual==original)return;
-                    if(Math.Abs(actual-wanted)>.0011)throw new IOException($"{key} đã đổi bên ngoài. Không ghi đè.");
+                    if((actual==0 || wanted==0)?actual!=wanted:Math.Abs(actual-wanted)>.0011)throw new IOException($"{key} đã đổi bên ngoài. Không ghi đè.");
                     await Set(c,key,actual,original,token);
                 }
                 if(c.Repeat is {} repeat)
@@ -334,7 +341,7 @@ public sealed partial class BandDesk:IDisposable
                 if(c.Timing is {} edit)await Restore(c.Root+edit.Key,edit.Before,edit.After);
                 if(c.Threshold is {} t)await Restore(c.Root+t.Key,t.Before,t.After);
                 await Restore(c.SendKey,c.Send,c.NextSend);
-                await Restore(c.FaderKey,c.Fader,c.NextFader);
+                if(!c.FaderTaken || wire is not MockStrip)await Restore(c.FaderKey,c.Fader,c.NextFader);
                 if(c.Before!=null)
                 {
                     var d=c.Shield is {} hit?ProtectedDesk(hit.Route):wire.Controller(c.Source);

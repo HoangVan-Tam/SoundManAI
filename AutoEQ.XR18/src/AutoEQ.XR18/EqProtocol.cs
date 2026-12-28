@@ -113,11 +113,16 @@ internal sealed class EqWire(Mixer mixer, EqProtocol protocol, int port=10024) :
                 {
                     var packet = await socket.ReceiveAsync(deadline.Token);
                     var reply = Osc.Decode(packet.Buffer);
-                    if (reply.Path == path) return reply;
+                    if(reply.Path==path)
+                    {
+                        SessionSafety.Readback(mixer,reply);
+                        return reply;
+                    }
                 }
             }
             catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
         }
+        SessionSafety.Stop(mixer,$"XR18 không phản hồi tại {path}.");
         throw new TimeoutException($"XR18 không phản hồi tại {path}.");
     }
 
@@ -128,7 +133,10 @@ internal sealed class EqWire(Mixer mixer, EqProtocol protocol, int port=10024) :
         if (msg.Values is not [string ip,string name,string model,string version,..] ||
             new Mixer(Field(ip),Field(name),Field(model),Field(version))!=mixer ||
             !mixer.Model.Equals("XR18",StringComparison.OrdinalIgnoreCase))
+        {
+            SessionSafety.Stop(mixer,"Nhận dạng bàn trộn đã thay đổi.");
             throw new IOException("Nhận dạng bàn trộn đã thay đổi.");
+        }
     }
 
     public async Task<float> Read(string key,CancellationToken token)
@@ -148,7 +156,7 @@ internal sealed class EqWire(Mixer mixer, EqProtocol protocol, int port=10024) :
     {
         using var socket = new UdpClient(AddressFamily.InterNetwork);
         socket.Connect(peer);
-        await socket.SendAsync(protocol.Set(key,value).Encode(),token);
+        await SessionSafety.Send(mixer,socket,protocol.Set(key,value).Encode(),token);
         await Task.Delay(35,token);
     }
 }

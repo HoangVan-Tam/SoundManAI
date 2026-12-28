@@ -96,6 +96,28 @@ public class AutoFxSetupTests
     }
 
     [Fact]
+    public async Task DamagedFxBackupCannotMuteReturnsOrOverwriteLevels()
+    {
+        var folder=Directory.CreateTempSubdirectory();
+        try
+        {
+            var mixer=new Mixer("127.0.0.1","demo","XR18","1.25");
+            using var w=new MockStrip();
+            using var desk=new BandDesk(mixer,folder.FullName,w);
+            await desk.ConfigureFx([1],true,_=>{},default);
+            var file=Assert.Single(folder.GetFiles("*.fx49"));
+            var json=System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file.FullName))!;
+            Assert.True(json["Initial"]!.AsObject().Remove("/rtn/4/mix/fader"));
+            File.WriteAllText(file.FullName,json.ToJsonString());
+            var before=w.Values.ToArray();
+            await Assert.ThrowsAsync<IOException>(()=>desk.RestoreSetup(true,_=>{},default));
+            Assert.Equal(before,w.Values.ToArray());
+            Assert.True(desk.HasSetup);
+        }
+        finally{folder.Delete(true);}
+    }
+
+    [Fact]
     public void NodeTranscript()
     {
         var packet=new Osc("/node","/fx/2/par 20 1.57 60 5k74 25 0.0\n").Encode();

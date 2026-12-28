@@ -120,7 +120,7 @@ public sealed partial class BandDesk
            !rackStart.Keys.Select(k=>k.Channel).Distinct().Order().SequenceEqual(fxOrigin.Keys.Order()))
             throw new IOException("Chưa duyệt đúng nhóm mic FX.");
         armed=false;plan.Clear();
-        bool holdShared=holdIncreases?.Count>0;
+        bool holdShared=holdIncreases?.Count>0 || cues.Any(c=>c.Pause);
         BandChange RackChange(int n)=>last[n] with{Before=null,After=null};
         await VerifyRack(ct);
         var stable=new Dictionary<int,FxSelection>();
@@ -129,9 +129,9 @@ public sealed partial class BandDesk
         foreach(var cue in cues)
         {
             int n=cue.Channel;
-            var pick=FxSelection.Choose(genre,last[n].Source.Kind,cue.Activity,env);
+            var pick=cue.Pause?new FxSelection(0,0,0):FxSelection.Choose(genre,last[n].Source.Kind,cue.Activity,env);
             if(pick==null || Locked(n,LiveControl.Fx)){rackTrend.Remove(n);continue;}
-            if(coordinated)voices[n]=VocalFxPlan.Choose(genre,last[n].Source.Kind,cue.Activity,env,spaces?[n-1]??VoiceSpace.Natural)!;
+            if(coordinated && !cue.Pause)voices[n]=VocalFxPlan.Choose(genre,last[n].Source.Kind,cue.Activity,env,spaces?[n-1]??VoiceSpace.Natural)!.Adapt(cue.Mood,env);
             if(rackTrend.GetValueOrDefault(n)==pick)stable[n]=pick;
             rackTrend[n]=pick;
         }
@@ -146,6 +146,7 @@ public sealed partial class BandDesk
             await Set(c,key,old,next,ct);
             var actual=await wire.Read(key,false,ct);
             if(Math.Abs(actual-next)>.0011 || next==0 && actual!=0)throw new IOException("Đọc lại FX không khớp.");
+            changed[^1]=changed[^1] with{Verified=true};
             return actual;
         }
         var waiting=new HashSet<int>();
@@ -199,9 +200,11 @@ public sealed partial class BandDesk
                 if(s>=3 && selected && (waiting.Contains(s) || repeatNow[s].Percent>pick.Feedback))selected=false;
                 if(changed.Count(c=>c.Source.Channel==n && c.Slot==s && c.Send!=c.NextSend)>=24)continue;
                 double ceiling=BandLevels.Db(cap);
-                bool speaking=last[n].Source.Kind==Instrument.Speech || cues.First(x=>x.Channel==n).Activity==VocalActivity.Speech;
+                var expression=cues.First(x=>x.Channel==n);
+                bool speaking=expression.Pause || last[n].Source.Kind==Instrument.Speech || cues.First(x=>x.Channel==n).Activity==VocalActivity.Speech;
                 double goal=ceiling-(speaking?6:0);
-                if(coordinated)goal=Math.Min(goal,s<=2?voices[n].ReverbDb:voices[n].DelayDb);
+                if(coordinated && !expression.Pause)goal=Math.Min(goal,s<=2?voices[n].ReverbDb:voices[n].DelayDb);
+                if(expression.SendCut is >0 and <=6)goal=Math.Max(-40,goal-expression.SendCut);
                 float next=!selected?0:old==0?BandLevels.Raw(goal-6):
                     Math.Min(cap,BandLevels.Raw(Math.Clamp(goal,BandLevels.Db(old)-3,BandLevels.Db(old)+3)));
                 if(Math.Abs(next-old)<.0012 || next>old && (afterAlarm || speaking || holdIncreases?.Contains(n)==true ||

@@ -130,6 +130,7 @@ public sealed partial class BandDesk
             changed.Add(c);Save();
             await Set(c,from.Key,from.Raw,to.Raw,ct);
             if(await wire.Read(from.Key,false,ct)!=to.Raw)throw new IOException("FX chưa về đúng mốc.");
+            changed[^1]=changed[^1] with{Verified=true};
             currentFx[echo]=to;proposedFx.Remove(echo);
             LiftStatus+=" • "+c.Display;
         }

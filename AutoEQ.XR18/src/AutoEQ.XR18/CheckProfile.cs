@@ -5,8 +5,12 @@ public sealed record CheckLock(int Channel,LiveControl Key);
 public sealed record CheckProfile(string Band,string Venue,int Stage,int Rta,int Main,int Delay,int Fx,
     int[] Channels,Instrument[] Roles,ShieldRoute[] Paths,CheckLock[] Locks)
 {
+    // Physical CH 01–16, independent of the subset selected for soundcheck.
+    public string[] ChannelNames {get;init;}=Enumerable.Repeat("",16).ToArray();
     public void Validate()
     {
+        if(ChannelNames is not {Length:16} || !ChannelNames.All(ChannelIdentity.ValidName))
+            throw new IOException("Tên kênh không hợp lệ.");
         if(string.IsNullOrWhiteSpace(Band) || string.IsNullOrWhiteSpace(Venue) || Stage is <1 or >8 ||
             Delay is <0 or >100 || Fx is <0 or >4 || Channels.Length==0 || Channels.Any(n=>n is <1 or >16) ||
             !Channels.SequenceEqual(Channels.Distinct().Order()) || Roles.Length!=Channels.Length ||

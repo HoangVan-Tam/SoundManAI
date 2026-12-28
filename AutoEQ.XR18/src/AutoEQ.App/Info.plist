@@ -7,8 +7,8 @@
   <key>CFBundleName</key><string>AutoEQ XR18</string>
   <key>CFBundleExecutable</key><string>AutoEQ.App</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleVersion</key><string>53</string>
-  <key>CFBundleShortVersionString</key><string>0.53.0</string>
+  <key>CFBundleVersion</key><string>83</string>
+  <key>CFBundleShortVersionString</key><string>0.83.0</string>
   <key>NSMicrophoneUsageDescription</key><string>AutoEQ thu tín hiệu từ thiết bị USB đã chọn để đo mức âm thanh.</string>
   <key>NSLocalNetworkUsageDescription</key><string>AutoEQ kết nối với XR18 qua mạng nội bộ để đọc và điều chỉnh EQ và FX.</string>
   <key>NSHighResolutionCapable</key><true/>

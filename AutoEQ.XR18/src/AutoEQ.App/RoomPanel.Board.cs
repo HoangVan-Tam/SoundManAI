@@ -46,14 +46,31 @@ internal sealed partial class RoomPanel
         showing=live && Smart;
         BoardVisibility();
     }
+    readonly float?[] receivedFaders=new float?[16];
+    public void ObserveFader(string path,IReadOnlyList<object>? args)
+    {
+        if(mixer==null || args is not [float value] || value is not (>=0 and <=1) ||
+           !path.StartsWith("/ch/") || !path.EndsWith("/mix/fader") || SyncParameter.Find(path)==null)return;
+        int index=int.Parse(path.AsSpan(4,2))-1;
+        if(receivedFaders[index]==value)return;
+        receivedFaders[index]=value;
+        if(!Demo && showing)RefreshBoard();
+    }
     void Choose(int channel){selected=channel;RefreshBoard();}
     void CreateBoard()
     {
         switchView.Click+=(_,_)=>{showing=!showing;BoardVisibility();};
         board.Spacing=9;
+        board.Children.Add(openGuided);
+        BuildSoundcheck();
+        BuildGain();
+        BuildAdaptive();
         boardTitle.Foreground=Brushes.Turquoise;
         first.Click+=(_,_)=>Choose(1);second.Click+=(_,_)=>Choose(9);
-        board.Children.Add(Row(first,second,boardTitle));
+        board.Children.Add(Row(first,second,openEditor,destination,boardTitle,stereo));
+        BuildIdentity();
+        BuildHistory();
+        BuildEditor();
         var deck=new Grid{ColumnDefinitions=new("*,245")};
         var bank=new UniformGrid{Columns=8,Rows=1};
         deck.Children.Add(bank);
@@ -62,12 +79,7 @@ internal sealed partial class RoomPanel
             int i=j;
             var slider=sliders[i]=new Slider{Orientation=Orientation.Vertical,Minimum=0,Maximum=1,
                 Width=35,Height=224,SmallChange=.0125,LargeChange=.025};
-            slider.ValueChanged+=(_,_)=>{
-                if(updating || !Demo || active!=null || !OneTouch)return;
-                selected=i+1;
-                desk?.SetPracticeFader(selected,(float)Math.Clamp(slider.Value,BandLevels.Raw(-45),.75));
-                RefreshBoard();
-            };
+            slider.ValueChanged+=(_,_)=>MoveFader(i,slider.Value);
             var scale=new Canvas{Width=24,Height=224};
             foreach(int db in new[]{10,0,-10,-20,-30,-45,-60})
             {
@@ -81,8 +93,8 @@ internal sealed partial class RoomPanel
             select[i]=Small($"CH {i+1:00}",64);
             select[i].HorizontalAlignment=HorizontalAlignment.Center;select[i].Click+=(_,_)=>Choose(i+1);
             var body=new StackPanel{Spacing=3,Margin=new Thickness(2,8),Children={
-                select[i],(sources[i]=Cell("",double.NaN)),rail,(values[i]=Cell("",double.NaN)),
-                (numbers[i]=Cell("",double.NaN)),(warnings[i]=Cell("",double.NaN))}};
+                select[i],(badges[i]=new PathIcon{Width=18,Height=18}),(sources[i]=Cell("",double.NaN)),rail,(values[i]=Cell("",double.NaN)),
+                (numbers[i]=Cell("",double.NaN)),(gainBadges[i]=Cell("",double.NaN)),(warnings[i]=Cell("",double.NaN)),ChannelControls(i)}};
             foreach(var t in body.Children.OfType<TextBlock>())t.TextAlignment=TextAlignment.Center;
             values[i].FontSize=16;values[i].FontWeight=FontWeight.Bold;
             var strip=strips[i]=new Border{Margin=new Thickness(3,0),BorderThickness=new(1),CornerRadius=new(10),Child=body};
@@ -96,6 +108,7 @@ internal sealed partial class RoomPanel
             Child=new StackPanel{Spacing=12,Children={focusTitle,details,new Border{Height=1,Background=Brushes.DarkSlateGray},
                 Text("VÌ SAO AI ĐIỀU CHỈNH?"),new ScrollViewer{MaxHeight=145,Content=reason}}}};
         Grid.SetColumn(inspector,1);deck.Children.Add(inspector);board.Children.Add(deck);
+        BuildOutputs();
         board.Children.Add(Text("MONITOR    /    Bấm để ngăn AI cắt EQ trên Bus • màu vàng là đã khóa"));
         var buses=new UniformGrid{Columns=6};
         for(int j=0;j<6;j++)
@@ -122,6 +135,15 @@ internal sealed partial class RoomPanel
     void BoardVisibility()
     {
         showing&=Smart;
+        if(!showing && remote!=null)EndRemote();
+        soundcheckPanel.IsVisible=showing && Demo && OneTouch;
+        if(!soundcheckPanel.IsVisible && player!=null)
+        {
+            CloseSoundcheck();
+            OneButtons(active==null,desk?.Pending==true);
+        }
+        importWav.IsEnabled=active==null && desk is {Pending:false};
+        if(player!=null)start.IsEnabled=false;
         Children[1].IsVisible=!showing;
         oneNotice.IsVisible=OneTouch && (!showing || !Demo);
         HorizontalView?.Invoke(showing);
@@ -150,10 +172,12 @@ internal sealed partial class RoomPanel
     void RefreshBoard()
     {
         if(!showing)return;
-        bool practice=Demo && OneTouch && active==null && desk is {Pending:false};
+        bool practice=Manual;
+        destination.IsVisible=outputs.IsVisible=stereo.IsVisible=Demo && OneTouch;
+        outputs.IsEnabled=destination.IsEnabled=practice;
         first.Background=selected<=8?Brushes.Teal:BusBackground;
         second.Background=selected>8?Brushes.Teal:BusBackground;
-        boardTitle.Text=$"{(Demo?"MÔ PHỎNG":"XR18")}    /    {(practice?"Kéo thử fader từ −45 đến 0 dB":"Fader chỉ đọc")}    •    Đỉnh USB (dBFS)    •    {chosenLocks.Count} khóa";
+        boardTitle.Text=$"{(Demo?"MÔ PHỎNG":"XR18")}    /    {(practice?MonitorIndex>=0?"Mức gửi sau fader":"Chỉnh tay • AI nhường fader LR":"Fader chỉ đọc")}    •    Đỉnh {(player==null?"USB":"WAV")} (dBFS)    •    {chosenLocks.Count} khóa";
         updating=true;
         for(int i=0;i<16;i++)
         {
@@ -162,18 +186,29 @@ internal sealed partial class RoomPanel
             strips[i].Background=n==selected?Brush.Parse("#17343F"):BusBackground;
             strips[i].BorderBrush=n==selected?Brushes.Turquoise:Brushes.Transparent;
             select[i].Background=chosenLocks.Any(x=>x.channel==n)?Brushes.DarkGoldenrod:n==selected?Brushes.Teal:Brushes.DarkSlateGray;
-            var source=lastFrame?.Rows.FirstOrDefault(r=>r.Source.Channel==n)?.Source;
-            sources[i].Text=source?.Kind.Name()??(inputs[i].use.IsChecked==true?"Chờ đo":"Không chọn");
-            var raw=desk?.ConsoleFader(n);
+            PaintIdentity(i,Identity(i));
+            var raw=!Demo ? receivedFaders[i] : OneTouch && MonitorIndex>=0 ? console.Send(i,MonitorIndex) : desk?.ConsoleFader(n);
+            var channel=console.Channels[i];
+            var controls=(StackPanel)panLabels[i].Parent!;
+            controls.IsVisible=Demo && OneTouch;
+            controls.IsEnabled=practice;
+            mutes[i].Background=channel.Mute?Brushes.Firebrick:Brushes.DarkSlateGray;
+            soloButtons[i].Background=channel.Solo?Brushes.DarkGoldenrod:Brushes.DarkSlateGray;
+            panLabels[i].Text=Math.Abs(channel.Pan)<.01?"Pan C":$"Pan {(channel.Pan<0?"L":"R")}{Math.Abs(channel.Pan)*100:0}";
+            sliders[i].IsEnabled=practice;
             sliders[i].Opacity=raw!=null?1:0;
             sliders[i].IsHitTestVisible=sliders[i].Focusable=practice;
             sliders[i].Value=raw??0;
-            values[i].Text=raw is float f?$"{BandLevels.Db(f):0.#} dB":"—";
+            values[i].Text=raw is float f?LevelLabel(f):"—";
         }
         updating=false;
+        RefreshIdentity();
+        RefreshHistory();
+        PublishMix();
+        RefreshEditor();
         var snapshot=desk?.Snapshot(selected);
         focusTitle.Text=$"CH {selected:00}   /   {sources[selected-1].Text}";
-        details.Text=$"Fader     {values[selected-1].Text}\nFX Send (dB)     {snapshot?.Fx??"—"}\nNgưỡng nén (dB)     {snapshot?.Compressor??"—"}\nNgưỡng Gate (dB)     {snapshot?.Gate??"—"}\nEQ     {snapshot?.Eq??"—"}";
+        details.Text=$"{(Demo && OneTouch && MonitorIndex>=0?$"Gửi Bus {MonitorIndex+1}":"Fader")}     {values[selected-1].Text}\nFX Send (dB)     {snapshot?.Fx??"—"}\nNgưỡng nén (dB)     {snapshot?.Compressor??"—"}\nNgưỡng Gate (dB)     {snapshot?.Gate??"—"}\nEQ     {snapshot?.Eq??"—"}";
         for(int i=0;i<19;i++)
         {
             bool locked=chosenLocks.Contains((selected,(LiveControl)i));
@@ -181,7 +216,7 @@ internal sealed partial class RoomPanel
             lockButtons[i].Background=locked?Brushes.DarkGoldenrod:Brushes.DarkSlateGray;
         }
         lockTitle.Text=$"CH {selected:00}   /   Khóa thông số AI • × vàng đã khóa • G. là Gate";
-        var why=desk?.Snapshot(selected)?.Explanation;
+        var why=snapshot?.Explanation;
         reason.Text=string.IsNullOrEmpty(why)?"Chưa có thay đổi trên kênh này. Chọn kênh khác hoặc chạy AI Live để theo dõi.":why;
         UpdateRisk(latestTones);
     }
@@ -200,17 +235,25 @@ internal sealed partial class RoomPanel
             return t?.Rising==true?($"Hú? {t.Hz:F0} Hz",Brushes.OrangeRed):t?.Warning==true?($"Sớm {t.Hz:F0}",Brushes.Gold):
                 t?.Musical==true?("Có thể nhạc",Brushes.SkyBlue):("Đang dò",Brushes.Turquoise);
         }
+        var signal=new double[16];
+        var playback=player?.Peaks;
         for(int i=0;i<16;i++)
         {
             var src=lastFrame?.Rows.FirstOrDefault(x=>x.Source.Channel==i+1)?.Source;
             double db=levels!=null && i<levels.Length?levels[i]:src?.Peak??double.NaN;
+            if(playback!=null)db=playback[i]>0?20*Math.Log10(playback[i]):double.NaN;
             if(Demo && liveLocks && src!=null)db-=5+5*Math.Sin(Environment.TickCount64*.006+i);
+            if(Demo && OneTouch && double.IsFinite(db) && desk?.ConsoleFader(i+1) is float gain)
+                signal[i]=Math.Pow(10,(processing[i].Output(db,src?.Tone.Hz??1000)+BandLevels.Db(gain))/20);
             numbers[i].Text=double.IsFinite(db)?$"Đỉnh {db:F0}":"—";
             bars[i].Height=double.IsFinite(db)?202*Math.Clamp((db+60)/60,0,1):0;
             bars[i].Background=db>=-3?Brushes.OrangeRed:db>-12?Brushes.Gold:Brushes.Turquoise;
             var risk=Risk(watched.Where(x=>x.Mic==i+1));
             warnings[i].Text=risk.text;warnings[i].Foreground=risk.color;
         }
+        ShowOutputs(signal);
+        RefreshAdaptive(signal);
+        RefreshGain();
         for(int i=0;i<6;i++)
         {
             bool locked=chosenLocks.Contains((17+i,LiveControl.Protection));

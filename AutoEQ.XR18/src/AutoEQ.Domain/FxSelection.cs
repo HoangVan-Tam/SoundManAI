@@ -32,6 +32,20 @@ public sealed record FxSelection(int Reverb,int Delay,int Feedback)
 // Each microphone has independent send ceilings. Timing and feedback belong to the slot.
 public sealed record VocalFxPlan(FxSelection Pick,int DecayMs,double? TimeMs,double ReverbDb,double DelayDb)
 {
+    public VocalFxPlan Adapt(Feel mood,FxAcoustics room)
+    {
+        if(Pick.Delay==0 || room.Tail==null)return this;
+        bool crowded=room.Tail>=.45;
+        int shift=mood switch{Feel.Gentle when !crowded=>150,Feel.Energetic=>-150,_=>0};
+        int cap=Pick.Reverb==2?1500:2500;
+        return this with{
+            DecayMs=Math.Clamp(DecayMs+shift,700,cap),
+            ReverbDb=Math.Max(-40,ReverbDb-(crowded?2:mood==Feel.Energetic?1:0)),
+            DelayDb=Math.Max(-40,DelayDb-(crowded?3:mood==Feel.Gentle?2:0)),
+            TimeMs=mood==Feel.Energetic && TimeMs>=240?TimeMs/2:TimeMs
+        };
+    }
+
     public static VocalFxPlan? Choose(Genre genre,Instrument role,VocalActivity state,FxAcoustics room,VoiceSpace space)
     {
         var pick=FxSelection.Choose(genre,role,state,room);

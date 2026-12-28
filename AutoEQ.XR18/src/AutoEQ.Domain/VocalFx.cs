@@ -29,4 +29,10 @@ public sealed record FxRecipe(string Reverb,double Seconds,double? DelayMs,doubl
     }
     public string Show=>$"{Reverb} {Seconds:F2} s • Delay {(DelayMs is {} d?$"{d:F0} ms":"tắt / chưa rõ nhịp")} • mốc gửi {Target:F0} dB";
 }
-public sealed record FxCue(int Channel,VocalActivity Activity,double Target);
+public enum Feel { Neutral, Gentle, Energetic }
+public sealed record FxCue(int Channel,VocalActivity Activity,double Target)
+{
+    public Feel Mood {get;init;}
+    public bool Pause {get;init;}
+    public double SendCut {get;init;}
+}

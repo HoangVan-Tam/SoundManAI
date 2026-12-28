@@ -56,6 +56,29 @@ public sealed record SingerProfile(string Name,Instrument Role,VoiceSpace Space,
         File.WriteAllText(temp,System.Text.Json.JsonSerializer.Serialize(this));
         File.Move(temp,path,true);
     }
+    public static SingerProfile? Match(string folder,bool demo,VoiceSample sample)
+    {
+        string dir=Path.GetDirectoryName(PathFor(folder,demo,"sample"))!;
+        if(!Directory.Exists(dir) || sample.Pitch is not (>=70 and <=580))return null;
+        var ranked=new List<(double Score,SingerProfile Singer)>();
+        foreach(var file in Directory.EnumerateFiles(dir,"*.json"))
+        {
+            try
+            {
+                var p=System.Text.Json.JsonSerializer.Deserialize<SingerProfile>(File.ReadAllText(file));
+                if(p==null || PathFor(folder,demo,p.Name)!=file)continue;
+                p.Validate();
+                var v=p.Reference;
+                double score=Math.Abs(Math.Log2(v.Pitch/sample.Pitch))*4+Math.Abs(v.Body-sample.Body)/8+
+                    Math.Abs(v.Presence-sample.Presence)/8+Math.Abs(v.Crest-sample.Crest)/10;
+                if(double.IsFinite(score))ranked.Add((score,p));
+            }
+            catch(Exception e) when(e is IOException or System.Text.Json.JsonException){ }
+        }
+        var top=ranked.OrderBy(x=>x.Score).Take(2).ToArray();
+        return top.Length==0 || top[0].Score>1.5 || top.Length==2 && top[1].Score-top[0].Score<.4?null:top[0].Singer;
+    }
+
     public static SingerProfile Load(string folder,bool demo,string name)
     {
         var file=PathFor(folder,demo,name);

@@ -21,21 +21,51 @@ internal sealed partial class RoomPanel
     bool applying;
     string Band=>bandName.Text?.Trim()??"";
     string Venue=>venue.Text?.Trim()??"";
+    readonly Button guided=Button("Thử lần lượt"),openGuided=Button("Soundcheck từng kênh");
+    async Task GuidedCheck(CancellationToken ct)
+    {
+        if(detected.Length==0 || solos.Count==detected.Length)
+        {
+            guideLine.Text="Cả ban chơi cùng để tìm kênh • bắt đầu sau 3 giây";
+            await Task.Delay(Demo?200:3000,ct);
+            await CheckInput(true,ct);
+        }
+        while(solos.Count<detected.Length)
+        {
+            int n=detected[solos.Count];
+            for(int count=3;count>0;count--)
+            {
+                guideLine.Text=$"{solos.Count+1}/{detected.Length} • Chỉ CH {n:00} {Identity(n-1).Name} chơi 4 giây sau {count}…";
+                await Task.Delay(Demo?100:1000,ct);
+            }
+            guideLine.Text=$"CH {n:00} • Chơi ở mức biểu diễn ngay bây giờ • Esc để dừng";
+            await CheckInput(false,ct);
+        }
+    }
+
     void SetupCheck()
     {
         checkPanel.Children.Add(Row(Text("Ban nhạc"),bandName,Text("Địa điểm"),venue,saveCheck,loadCheck,openReports));
         SetupVoice();SetupFx();
+        openGuided.Click+=(_,_)=>{
+            if(active!=null || desk?.Pending==true || player!=null)return;
+            showing=false;
+            direction.SelectedIndex=11;
+            direction.IsVisible=true;
+            BoardVisibility();
+        };
         guideLine.Foreground=Brushes.Turquoise;
-        checkPanel.Children.Add(Row(findSources,soloCheck,guideLine));
+        checkPanel.Children.Add(Row(findSources,soloCheck,guided,guideLine));
         results.Foreground=Brushes.LightSkyBlue;
         checkPanel.Children.Add(new ScrollViewer{Content=results,MaxHeight=100});
         Children.Add(checkPanel);
-        foreach(var b in new[]{findSources,soloCheck})b.Click+=async (_,_)=>await Run(b);
+        foreach(var b in new[]{findSources,soloCheck,guided})b.Click+=async (_,_)=>await Run(b);
         foreach(var b in new[]{saveCheck,loadCheck,openReports})b.Click+=(_,_)=>ProfileAction(b);
         foreach(var box in new[]{bandName,venue})box.TextChanged+=(_,_)=>{if(Checking && active==null)Reset();};
     }
-    void ClearCheck()
+    void ClearCheck(bool keepLabels=false)
     {
+        if(!keepLabels)Array.Clear(previousLabels);
         fxTimeline.Clear();if(FxMode)voiceInfo.Text=OneTouch?"AI sẽ nhận diện riêng từng kênh USB. Có thể chọn trước vai trò hát chính hoặc hát bè.":AutoFour?"Thử riêng từng mic và gán chống hú. Bấm 2B trước khi đo cả ban.":Integrated?"Quét và thử từng nguồn. Gán đường chống hú cho mọi mic. Kiểm tra bộ xử lý, đo mốc 4 FX rồi đo cả ban.":"Chọn thể loại, đặt tên cho từng mic rồi quét. Chỉ chọn FX 1–4 đã xác nhận là vang.";
         takes.Clear();if(Vocal)VoiceSummary();
         solos.Clear();detected=[];results.Text="";
@@ -48,6 +78,10 @@ internal sealed partial class RoomPanel
         bandName.IsEnabled=venue.IsEnabled=loadCheck.IsEnabled=idle && !pending;
         saveCheck.IsEnabled=openReports.IsEnabled=idle;
         bool ready=idle && !pending && (Demo || usb.SelectedItem!=null);
+        openGuided.IsVisible=OneTouch;
+        openGuided.IsEnabled=ready && player==null;
+        guided.IsVisible=!OneTouch;
+        guided.IsEnabled=ready && Checking;
         findSources.IsEnabled=ready;
         soloCheck.IsEnabled=ready && solos.Count<detected.Length;
         if(Checking)listen.IsEnabled=ready && detected.Length>0 && solos.Count==detected.Length;
@@ -74,13 +108,16 @@ internal sealed partial class RoomPanel
                     .Concat(monitors.Select((b,i)=>new ShieldRoute(0,b.SelectedIndex,i+1)).Where(x=>x.Usb>0)).ToArray();
                 new CheckProfile(Band,Venue,stage.SelectedIndex+1,mic.SelectedIndex+1,mix.SelectedIndex+1,delay.SelectedIndex,slot.SelectedIndex,
                     channels.Select(x=>x.ch).ToArray(),channels.Select(x=>solos.TryGetValue(x.ch,out var s)?s.Role:(Instrument)x.kind.SelectedIndex).ToArray(),
-                    paths,chosenLocks.Select(l=>new CheckLock(l.channel,l.key)).ToArray()).Save(folder,Demo);
+                    paths,chosenLocks.Select(l=>new CheckLock(l.channel,l.key)).ToArray())
+                    {ChannelNames=channelNames.ToArray()}.Save(folder,Demo);
                 status.Text="Đã lưu cấu hình và khóa • cùng tên và sân khấu sẽ cập nhật hồ sơ.";return;
             }
             var p=CheckProfile.Load(folder,Demo,Band,Venue,stage.SelectedIndex+1);
             applying=true;
             try
             {
+                p.ChannelNames.CopyTo(channelNames,0);
+                identityChannel=0;
                 mic.SelectedIndex=p.Rta-1;mix.SelectedIndex=p.Main-1;slot.SelectedIndex=p.Fx;delay.SelectedIndex=p.Delay;
                 foreach(var x in inputs)
                 {
@@ -121,6 +158,7 @@ internal sealed partial class RoomPanel
             try{foreach(var x in inputs)x.use.IsChecked=found.Contains(x.ch);}
             finally{applying=false;Reset();}
             detected=found;
+            foreach(var source in levels.Where(l=>candidates.Contains(l.Usb)))liveGain.Observe(source);
             results.Text="Đã chọn   •   "+string.Join("   |   ",levels.Where(l=>found.Contains(l.Usb)).Select(l=>$"CH {l.Usb:00}  {l.Peak:F1} dBFS"));
             status.Text="Đối chiếu nguồn và đích chống hú • chưa ghi bàn.";
         }
@@ -137,6 +175,7 @@ internal sealed partial class RoomPanel
             ct.ThrowIfCancellationRequested();
             await AnalyzeSinger(n,result.Role,data,ct);
             solos[n]=result;
+            liveGain.Observe(result.Meter);
             inputs[n-1].detail.Text=$"AI {result.Vote.Kind.Name()} → {result.Role.Name()}   •   {result.Meter.Gain}";
             results.Text=string.Join("\n",solos.Select(k=>$"CH {k.Key:00}   {k.Value.Role.Name()}   •   đỉnh {k.Value.Meter.Peak:F1} dBFS   •   {k.Value.Meter.Gain}"));
             status.Text=$"CH {n:00} • {result.Role.Name()} • {result.Meter.Gain}";
@@ -161,7 +200,9 @@ internal sealed partial class RoomPanel
     void FinishCheck(RoomFrame before,RoomFrame after,ShieldRoute[] paths,double[] reference)
     {
         var rows=after.Rows.Select(r=>r.Source).ToArray();
-        var report=Soundcheck.Compare(before,after)+"\n"+BandDesk.Balance(rows,reference,desk!.CheckLevels(rows));
+        var measured=desk!.CheckLevels(rows);
+        scores.Text=(Demo?"Mô phỏng • ":"")+MixScore.Compare(MixScore.Measure(before,reference),MixScore.Measure(after,measured));
+        var report=scores.Text+"\n"+Soundcheck.Compare(before,after)+"\n"+BandDesk.Balance(rows,reference,measured);
         if(FxMode)report=(Integrated?"AI TOÀN DIỆN + FX • ":"AI VOCAL FX • ")+Style+" • "+(OneTouch?"Một nút • Tiếp tục Live":voiceRun.SelectedItem)+"\n"+string.Join("\n",fxTimeline)+"\n"+report;
         if(Vocal)report="GIỌNG TRƯỚC   "+VoiceReport(before)+"\nGIỌNG SAU   "+VoiceReport(after)+"\n"+report+
             "\nCao độ và phụ âm đo từ USB trước xử lý. Nghe lại trên loa để đánh giá kết quả. "+

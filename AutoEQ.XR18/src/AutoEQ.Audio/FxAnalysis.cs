@@ -3,6 +3,26 @@ namespace AutoEQ.Audio;
 
 public static class FxAnalysis
 {
+    public static string Part(RoomRow row,RoomRow[] rows)
+    {
+        if(row.EndsQuiet || row.Source.Level< -50)return "Ngắt câu";
+        if(row.Source.Kind==Instrument.Speech || Classify(row)==VocalActivity.Speech)return "MC";
+        if(Classify(row)!=VocalActivity.Singing)return "Chưa rõ";
+        var singing=rows.Where(r=>!r.EndsQuiet && r.Source.Kind is Instrument.Lead or Instrument.Backing &&
+            Classify(r)==VocalActivity.Singing).OrderByDescending(r=>r.Source.Level).ToArray();
+        if(singing.Length>=2 && singing[0].Source.Level-singing[1].Source.Level<=3 &&
+            singing.Take(2).Contains(row))return "Song ca";
+        return row.Source.Kind==Instrument.Backing?"Hát bè":"Hát chính";
+    }
+
+    public static FxCue Expression(RoomRow row,VocalActivity activity,double target,double bpm)
+    {
+        bool pause=row.EndsQuiet || row.Source.Level< -50;
+        double cut=pause?6:activity==VocalActivity.Singing?
+            (row.Source.Peak-row.Source.Level>=14?3:bpm>=125?1:0):0;
+        return new(row.Source.Channel,pause?VocalActivity.Unknown:activity,target){Pause=pause,SendCut=cut};
+    }
+
     public static VocalActivity Classify(RoomRow row)
     {
         if(!double.IsFinite(row.Source.Level) || row.Source.Level< -50 || row.Vote.Score<.35 || !double.IsFinite(row.Vote.Score))return VocalActivity.Unknown;

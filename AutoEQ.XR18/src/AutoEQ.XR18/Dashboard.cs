@@ -41,27 +41,14 @@ public sealed partial class BandDesk
         var edits=changed.Where(x=>x.Shield is {} hit?hit.Route.Mic==n:x.Source.Channel==n).Reverse().ToArray();
         var eq=edits.FirstOrDefault(x=>x.Shield==null && x.Before!=null);
         string filter=eq==null?"Giữ":$"{eq.Source.Tone.Hz:0} Hz";
-        string Explain(BandChange x)
-        {
-            if(x.Repeat!=null || x.Shared!=null || x.FxReason!=null)return x.Display;
-            var source=x.Source;
-            string why=x.Shield!=null?"Đỉnh hẹp tăng liên tục, đã xác nhận":
-                x.Timing!=null?$"Ba lượt lệch cùng hướng so với mốc {source.Kind.Name()}":
-                x.Threshold is {} t?t.Gate?(t.After>t.Before?"Giảm tiếng lọt lúc nghỉ":"Giữ phần âm nhỏ của nguồn"):
-                    (t.After<t.Before?"Nén sớm hơn để giữ đỉnh":"Nén muộn hơn để giữ độ động"):
-                source.Excess<0?$"Phòng thiếu {-source.Excess:F1} dB qua ba lượt":$"Phòng dư {source.Excess:F1} dB liên tiếp";
-            if(x.Shield==null && x.Threshold==null && x.Timing==null)
-            {
-                if(x.Before==null)why="Theo mốc vai trò";
-                if(x.NextFader!=x.Fader)why+=x.NextFader>x.Fader?" • mức dưới mốc vai trò":" • mức lấn giọng chính";
-                if(x.NextSend!=x.Send)why+=x.NextSend>x.Send?" • thiếu vang":" • dư vang";
-            }
-            return x.Display+"   •   "+why;
-        }
+        var summary=edits.Where(x=>x.Shared==null && x.Repeat==null)
+            .SelectMany(x=>Describe(x,0,key=>Locked(n,key))).Take(3)
+            .Select(row=>$"{row.Parameter}  {row.Before} → {row.After}"+(row.Verified?"":" (chưa xác minh)")+
+                (row.Locked?" • Đã khóa":"")+"\n"+row.Reason);
         var rack=rackNow.Where(x=>x.Key.Channel==n && x.Value>0).OrderBy(x=>x.Key.Slot).Select(x=>$"{x.Key.Slot}").ToArray();
         string send=rackNow.ContainsKey((n,1))?(rack.Length==0?"Tắt":"FX "+string.Join("+",rack)):c.Slot==0?"—":BandLevels.Label(c.Send);
         return new(BandLevels.Label(c.Fader),send,
-            Threshold(false),Threshold(true),filter,string.Join("\n",edits.Take(3).Select(Explain)));
+            Threshold(false),Threshold(true),filter,string.Join("\n",summary));
     }
     public string BusCut(int bus)=>changed.LastOrDefault(x=>x.Shield?.Route.Bus==bus)?.Shield is {} hit?
         $"{hit.Hz:F0} Hz {hit.Gain:0.#} dB":"";

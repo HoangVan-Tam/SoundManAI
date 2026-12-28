@@ -6,8 +6,7 @@ namespace AutoEQ.Audio;
 public sealed record CheckLevel(int Usb,double Level,double Peak)
 {
     public bool Active=>Level>=-55;
-    public string Gain=>!Active?"Chưa đủ tín hiệu":Peak>-12?$"Giảm Gain khoảng {Math.Ceiling(Peak+15)} dB rồi thử lại":
-        Peak< -30?"Kiểm tra nguồn, dây và Gain bằng tai":"Giữ Gain • còn dự phòng";
+    public string Gain=>GainReading.Evaluate(Peak,Level,RoomFusion.Frames).Advice;
 }
 
 public sealed record SoloResult(CheckLevel Meter,InstrumentVote Vote,Instrument Role);
