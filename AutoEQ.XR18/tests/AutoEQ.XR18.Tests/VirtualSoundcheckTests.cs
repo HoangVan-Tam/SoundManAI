@@ -12,6 +12,26 @@ public sealed class VirtualSoundcheckTests:IDisposable
     public void Dispose()=>dir.Delete(true);
 
     [Fact]
+    public void ExpertClipUsesSelectedChannelAndSharedTime()
+    {
+        string file=Path.Combine(dir.FullName,"expert.wav");
+        using(var w=new WaveFileWriter(file,new WaveFormat(48000,16,2)))
+        {
+            for(int i=0;i<5*48000;i++)
+            {
+                w.WriteSample(.125f);
+                w.WriteSample(i<48000?0:.25f);
+            }
+        }
+        var clip=ExpertClip.Read([file],48000,2,default);
+        Assert.Equal(192000,clip.Mono.Length);
+        Assert.Equal(-12.04,clip.Level,2);
+        Assert.Equal(6.02,clip.Balance!.Value,2);
+        Assert.Throws<IOException>(()=>ExpertClip.Read([file],0,3,default));
+        Assert.Throws<OperationCanceledException>(()=>ExpertClip.Read([file],0,2,new CancellationToken(true)));
+    }
+
+    [Fact]
     public void SustainedChangesRequireConfirmationAndReleaseGradually()
     {
         var s=new SectionTracker();

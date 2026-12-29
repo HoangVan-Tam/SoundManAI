@@ -17,7 +17,7 @@ internal sealed partial class RoomPanel
         [InstrumentGroup.Keys]=StyleFor("Phím","#F2A9FF","M1 3 H23 V21 H1 Z M4 5 V14 H6 V5 Z M9 5 V14 H11 V5 Z M16 5 V14 H18 V5 Z"),
         [InstrumentGroup.Brass]=StyleFor("Kèn","#FF927B","M1 10 H12 L22 3 V21 L12 14 H1 Z M5 5 H7 V9 H5 Z M9 5 H11 V9 H9 Z"),
         [InstrumentGroup.Playback]=StyleFor("Nhạc nền","#A8E57B","M4 2 L22 12 L4 22 Z"),
-        [InstrumentGroup.Unknown]=StyleFor("Chưa rõ","#A3B3C4","M2 10 H6 V14 H2 Z M10 10 H14 V14 H10 Z M18 10 H22 V14 H18 Z")
+        [InstrumentGroup.Unknown]=StyleFor("Chưa rõ","#A3B3C4","M2 11 H6 V13 H2 Z M8 8 H10 V16 H8 Z M12 5 H14 V19 H12 Z M16 9 H18 V15 H16 Z M20 11 H24 V13 H20 Z")
     };
     readonly string[] channelNames=Enumerable.Repeat("",16).ToArray();
     readonly PathIcon[] badges=new PathIcon[16];
@@ -44,9 +44,9 @@ internal sealed partial class RoomPanel
 
     void BuildIdentity()
     {
-        board.Children.Add(Row(groupPicker,identityTitle,channelName,correction,applyIdentity,showLog));
-        board.Children.Add(members);
-        board.Children.Add(identityInfo);
+
+
+
         for(int i=0;i<16;i++)
         {
             int ch=i+1;

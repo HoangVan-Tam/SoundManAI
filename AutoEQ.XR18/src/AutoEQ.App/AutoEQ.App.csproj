@@ -1,7 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>Exe</OutputType><Version>0.83.0</Version></PropertyGroup>
+  <PropertyGroup><OutputType>Exe</OutputType><Version>1.1.1</Version></PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Whisper.net" Version="1.9.6" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.6" />
     <PackageReference Include="ppy.SDL2-CS" Version="1.0.741-alpha" />
     <ProjectReference Include="../../src/AutoEQ.Application/AutoEQ.Application.csproj" />
     <ProjectReference Include="../AutoEQ.Calibration/AutoEQ.Calibration.csproj" />
@@ -14,4 +16,13 @@
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.9" />
     <PackageReference Include="Tmds.DBus.Protocol" Version="0.21.3" />
   </ItemGroup>
+  <!-- Project references can be built without the final RID on a macOS build host. -->
+  <Target Name="FilterPlatformAudio" AfterTargets="ComputeFilesToPublish" Condition="'$(RuntimeIdentifier)' != ''">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+        Condition="$(RuntimeIdentifier.StartsWith('win-')) and '%(ResolvedFileToPublish.Extension)' == '.dylib'" />
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+        Condition="$(RuntimeIdentifier.StartsWith('osx-')) and $([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').StartsWith('runtimes/win-'))" />
+    </ItemGroup>
+  </Target>
 </Project>

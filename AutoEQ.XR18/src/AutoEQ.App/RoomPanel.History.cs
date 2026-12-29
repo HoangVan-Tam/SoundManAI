@@ -7,7 +7,7 @@ namespace AutoEQ.App;
 
 internal sealed partial class RoomPanel
 {
-    readonly Button showLog=Small("Nhật ký AI",110);
+
     readonly CheckBox wholeMix=new(){Content="Tất cả kênh, Bus và FX chung"};
     readonly StackPanel logPanel=new(){IsVisible=false,Spacing=5},logRows=new();
     readonly TextBlock logStatus=Text(""),lockSummary=Text("");
@@ -30,11 +30,6 @@ internal sealed partial class RoomPanel
     }
     void BuildHistory()
     {
-        showLog.Click+=(_,_)=>{
-            logPanel.IsVisible=!logPanel.IsVisible;
-            showLog.Content=logPanel.IsVisible?"Đóng nhật ký":"Nhật ký AI";
-            RefreshHistory();
-        };
         wholeMix.IsCheckedChanged+=(_,_)=>RefreshHistory();
         logPanel.Children.Add(Row(wholeMix,logStatus));
         logPanel.Children.Add(HistoryRow(["Bước / Đích","Thông số","Trước","Sau","Lý do AI chỉnh","Khóa hiện tại"],
@@ -42,7 +37,7 @@ internal sealed partial class RoomPanel
         logScroll.Content=logRows;
         logPanel.Children.Add(logScroll);
         logPanel.Children.Add(lockSummary);
-        board.Children.Add(logPanel);
+        journalView.Children.Add(logPanel);
     }
     void RefreshHistory()
     {
@@ -55,7 +50,7 @@ internal sealed partial class RoomPanel
         var held=chosenLocks.Where(x=>x.channel==selected).OrderBy(x=>x.key)
             .Select(x=>captions[(int)x.key]).ToArray();
         lockSummary.Text=$"CH {selected:00}   /   "+(held.Length==0?"Không khóa thông số AI.":"Đã khóa: "+string.Join(", ",held))+
-            "   •   Mở mục Khóa thông số AI dưới bảng mixer để chỉnh.";
+            "   •   Mở mục Khóa thông số AI trong mục Kênh để chỉnh.";
         // Keep the older rows mounted as new changes arrive during AI Live.
         var previous=renderedLog??[];
         int keep=0;

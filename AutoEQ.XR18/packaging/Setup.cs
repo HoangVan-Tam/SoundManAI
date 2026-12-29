@@ -6,7 +6,7 @@ using System.Windows.Forms;
 using System.Security.Cryptography;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyVersion("0.83.0.0")]
+[assembly: AssemblyVersion("1.1.1.0")]
 [assembly: AssemblyProduct("SoundMan AI")]
 static class Setup
 {

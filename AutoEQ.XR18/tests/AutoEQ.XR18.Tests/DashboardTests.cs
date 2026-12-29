@@ -95,7 +95,35 @@ public class DashboardTests
         Assert.Single(memory.Read());
         Assert.Empty(d.BusCut(6));
         Assert.Contains("1000",d.Snapshot(1)!.Explanation);
+        Assert.Contains("1000 Hz",d.ReadLive(1)!.EqLabel);
         Assert.Contains(d.Adjustments(1),r=>r.Control==LiveControl.Protection && r.Verified && !r.Locked);
         await d.Undo(true,_=>{},default);
+    }
+    [Fact]
+    public async Task DisplayTracksVerifiedBandsLevelsAndUndo()
+    {
+        using var wire=new MockStrip();
+        using var d=new BandDesk(null,"",wire);
+        await Start(d);
+        var initial=d.ReadLive(2)!;
+        var before=initial.Eq.Copy();
+        initial.Eq.Values["on"]=0;
+        Assert.True(before.Same(d.ReadLive(2)!.Eq));
+        Assert.Null(d.ReadLive(3));
+        for(int i=0;i<5;i++)await Tick(d);
+        Assert.True(d.DisplayRevision>0);
+        var live=d.ReadLive(2)!;
+        Assert.Equal(wire.Values["/ch/02/mix/fader"],live.Fader);
+        Assert.True(live.Fader<initial.Fader);
+        Assert.True(live.Eq.Same(await wire.Controller(pair[1]).ReadAsync(default)));
+        Assert.Contains("3200 Hz",live.EqLabel);
+        Assert.Equal(wire.Values["/ch/02/mix/07/level"],live.Sends[0]);
+        Assert.Equal(60*(wire.Values["/ch/02/dyn/thr"]-1d),live.Compressor!.Value,4);
+        await d.Undo(true,_=>{},default);
+        var restored=d.ReadLive(2)!;
+        Assert.True(before.Same(restored.Eq));
+        Assert.Equal(initial.Fader,restored.Fader);
+        Assert.Equal(initial.Compressor,restored.Compressor);
+        Assert.Equal(initial.Sends,restored.Sends);
     }
 }

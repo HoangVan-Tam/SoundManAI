@@ -6,10 +6,10 @@
     <ProjectReference Include="../../src/AutoEQ.Application/AutoEQ.Application.csproj" />
     <PackageReference Include="MathNet.Numerics" Version="5.0.0" />
   </ItemGroup>
-  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('OSX'))">
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('OSX')) and ('$(RuntimeIdentifier)' == '' or $(RuntimeIdentifier.StartsWith('osx-')))">
     <None Include="$(IntermediateOutputPath)libAutoEQCapture.dylib" Link="libAutoEQCapture.dylib" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
-  <Target Name="BuildCapture" BeforeTargets="PrepareForBuild" Condition="$([MSBuild]::IsOSPlatform('OSX'))">
+  <Target Name="BuildCapture" BeforeTargets="PrepareForBuild" Condition="$([MSBuild]::IsOSPlatform('OSX')) and ('$(RuntimeIdentifier)' == '' or $(RuntimeIdentifier.StartsWith('osx-')))">
     <MakeDir Directories="$(IntermediateOutputPath)" />
     <Exec Command="xcrun clang -O2 -Wall -Werror -fobjc-arc -dynamiclib Capture.m -framework Foundation -framework AVFoundation -framework AudioToolbox -framework CoreAudio -o $(IntermediateOutputPath)libAutoEQCapture.dylib" />
   </Target>

@@ -124,6 +124,10 @@ public sealed class WorkflowTests:IDisposable
         await flow.Sequence(p,true,progress,token);
         var saved=Store.Load(p.Id);
         Assert.True(saved.Complete);
+        string restored=Path.Combine(dir,"restored");
+        var imported=new ProfileStore(restored);
+        Assert.True(imported.Merge(restored,Store.Snapshot(dir,dir)).Added>=1);
+        Assert.Equal(saved.Name,imported.Load(saved.Id).Name);
         Assert.Equal(3,saved.After.Count);
         Assert.Equal(new[]{SpeakerPath.MainLR,SpeakerPath.SubBus1,SpeakerPath.SubBus1,SpeakerPath.Combined,
             SpeakerPath.MainLR,SpeakerPath.SubBus1,SpeakerPath.Combined},audio.Calls);

@@ -231,7 +231,7 @@ public sealed class Program : Avalonia.Application
         };
         var window = new Window
         {
-            Title="SoundMan AI   /   XR18    •    M83", Width=1280, Height=850, MinWidth=960,
+            Title="SoundMan AI   /   XR18    •    1.1.1", Width=1280, Height=850, MinWidth=960,
             Background=Brush.Parse("#0C141F"),
             Content=new ScrollViewer { Content=shell }
         };
@@ -242,6 +242,7 @@ public sealed class Program : Avalonia.Application
             halt.IsEnabled=!blocked;
             halt.Content=blocked?"Đã khóa ghi • Kiểm tra trong Cài đặt":"Dừng ghi XR18";
             shell.Connection.Text=blocked?"⚠ Đã khóa ghi":vm.Current.Device==null?"○  Chưa kết nối":"●  "+vm.Current.Device.Name;
+            if(vm.Running && vm.Current.Device==null)ai.NetworkStatus(vm.Current.Status);
             ai.Connect(vm.Current.Device);band.Connect(vm.Current.Device);
             multi.Connect(vm.Current.Device);
             anti.Connect(vm.Current.Device);
@@ -260,7 +261,49 @@ public sealed class Program : Avalonia.Application
             if(vm.Current.Path is {} path)ai.ObserveFader(path,vm.Current.Values);
         }
         vm.PropertyChanged += (_, _) => Render();
-        button.Click += async (_, _) => { if(vm.Running)syncPanel.Disconnect(); await vm.ToggleAsync(host.Text); };
+        bool manual=false,searching=false;
+        var life=new CancellationTokenSource();
+        var discover=new Avalonia.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(8)};
+        async Task Search()
+        {
+            if(searching || manual || vm.Running || ai.AutoBusy || tabs.SelectedIndex!=16 || life.IsCancellationRequested)return;
+            searching=true;
+            try
+            {
+                var devices=await AutoDiscovery.Find(life.Token,ai.LastMixer);
+                if(manual || vm.Running || life.IsCancellationRequested)return;
+                if(ai.AutoBusy || tabs.SelectedIndex!=16)
+                {
+                    ai.NetworkStatus(devices.Length==1?"XR18 · chưa kết nối":"Chưa kết nối XR18");
+                    return;
+                }
+                if(devices.Length!=1)
+                {
+                    ai.NetworkStatus(devices.Length>1?"Nhiều XR18 · chọn IP trong Cài đặt":"Chưa tìm thấy XR18");
+                    return;
+                }
+                if(host.IsFocused || !string.IsNullOrWhiteSpace(host.Text))return;
+                host.Text=devices[0].Address;
+                ai.NetworkStatus("Đang kết nối XR18");
+                await vm.ToggleAsync(devices[0].Address);
+            }
+            catch(OperationCanceledException) when(life.IsCancellationRequested){}
+            catch(Exception){ai.NetworkStatus("Chưa thấy XR18 trên LAN");}
+            finally{searching=false;}
+        }
+        discover.Tick+=async (_,_)=>await Search();
+        window.Opened+=async (_,_)=>{discover.Start();await Search();};
+        window.Closed+=(_,_)=>{discover.Stop();life.Cancel();};
+        button.Click += async (_, _) => { manual=true; if(vm.Running)syncPanel.Disconnect(); await vm.ToggleAsync(host.Text);if(!vm.Running)ai.NetworkStatus(vm.Current.Status); };
+        bool waitingForAudio=false;
+        window.Closing+=async (_,e)=>{
+            if(!ai.SavingAudio)return;
+            e.Cancel=true;
+            if(waitingForAudio)return;
+            waitingForAudio=true;ai.Stop();
+            while(ai.SavingAudio)await Task.Delay(100);
+            window.Close();
+        };
         window.Closed += (_, _) => { syncPanel.Disconnect(); ai.Shutdown();band.Shutdown(); stage.Stop(); multi.Shutdown(); anti.Shutdown(); auto.Shutdown(); feedback.Stop(); music.Stop(); live.Stop(); commission.Disconnect(); wizard?.Stop(); mixerEq.Stop(); mainEq.Stop(); subEq.Stop(); measurement.Stop(); audio.Stop(); vm.Stop(); };
         var launchArgs=Environment.GetCommandLineArgs();
         if(launchArgs.Length>2 && launchArgs[1]=="--soundcheck")

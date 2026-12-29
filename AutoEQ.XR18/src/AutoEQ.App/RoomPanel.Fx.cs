@@ -37,7 +37,7 @@ internal sealed partial class RoomPanel
     readonly StackPanel fxBar=Row();
     readonly TextBlock fxHint=Text("");
     readonly List<string> fxTimeline=[];
-    Genre Style=>(Genre)genre.SelectedIndex;
+    Genre Style=>Scene?.Genre??(Genre)genre.SelectedIndex;
     void SetupFx()
     {
         fxHint.Foreground=Brushes.LightSkyBlue;
@@ -145,7 +145,7 @@ internal sealed partial class RoomPanel
         status.Text=$"Đã nạp {name} • {Style} • kiểm tra lại {slot.SelectedItem} dùng chung và quét nguồn.";
     }
     readonly ComboBox feeling=Box(["Theo nhịp","Nhẹ nhàng","Sôi động","Trung tính"],0,145);
-    FxCue[] AnalyzeFx(RoomFrame f,FxAcoustics env,int cycle,bool auto,bool demo)
+    FxCue[] AnalyzeFx(RoomFrame f,FxAcoustics env,int cycle,bool auto,bool demo,VoiceSpace[] sceneSpaces)
     {
         var mood=feeling.SelectedIndex switch{
             1=>Feel.Gentle,2=>Feel.Energetic,3=>Feel.Neutral,
@@ -155,13 +155,13 @@ internal sealed partial class RoomPanel
         foreach(var row in f.Rows.Where(x=>IsMic(x.Source.Kind)))
         {
             int n=row.Source.Channel;
-            var recipe=FxRecipe.Choose(Style,row.Source.Kind,spaces[n-1],env);
+            var recipe=FxRecipe.Choose(Style,row.Source.Kind,sceneSpaces[n-1],env);
             var state=FxAnalysis.Classify(row);
             if(demo && row.Source.Kind==Instrument.Speech)state=VocalActivity.Speech;
             var cue=FxAnalysis.Expression(row,state,recipe.Target,env.Bpm) with{Mood=mood};
             cues.Add(cue);
             string label=FxAnalysis.Part(row,f.Rows);
-            var advice=CombineFx?VocalFxPlan.Choose(Style,row.Source.Kind,state,env,spaces[n-1])?.Adapt(mood,env).Show??"Giữ • chưa rõ giọng, nhịp hoặc phòng":RackMode?FxSelection.Choose(Style,row.Source.Kind,state,env)?.Show??"Giữ • thiếu dữ liệu":recipe.Show;
+            var advice=CombineFx?VocalFxPlan.Choose(Style,row.Source.Kind,state,env,sceneSpaces[n-1])?.Adapt(mood,env).Show??"Giữ • chưa rõ giọng, nhịp hoặc phòng":RackMode?FxSelection.Choose(Style,row.Source.Kind,state,env)?.Show??"Giữ • thiếu dữ liệu":recipe.Show;
             if(cue.Pause)label="Ngắt câu";
             if(cue.Pause && RackMode)advice="Tạm đóng Send sau hai lượt";
             else if(cue.SendCut>0 && RackMode)advice+=$" • Giảm gửi {cue.SendCut:F0} dB";

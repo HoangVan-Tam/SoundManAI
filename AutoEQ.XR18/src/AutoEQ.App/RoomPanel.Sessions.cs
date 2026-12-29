@@ -49,7 +49,7 @@ internal sealed partial class RoomPanel
         access.SelectionChanged+=(_,_)=>busAccess.IsVisible=access.SelectedIndex==1;
         panel.Children.Add(Row(network,access,busAccess,share));
         panel.Children.Add(invitation);
-        board.Children.Add(new Expander{Header="Điều khiển từ xa • iPad / điện thoại / trình duyệt",Content=panel});
+        monitorView.Children.Add(new Expander{Header="Điều khiển từ xa • iPad / điện thoại / trình duyệt",Content=panel});
         expiry.Tick+=(_,_)=>EndRemote();
         share.Click+=async (_,_)=>{
             if(remote!=null){EndRemote();return;}

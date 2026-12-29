@@ -1,4 +1,108 @@
-# SoundMan AI — kế hoạch sau M51
+# SoundMan AI — Lộ trình phát triển đến phiên bản 2.0
+
+**Hiện tại · 1.1.0 · M107** — Đã đóng gói trên macOS Apple Silicon. Đạt 482/482 kiểm thử tự động. Đã thử luồng bắt đầu, tạm giữ, tiếp tục, dừng và hoàn tác bằng mô phỏng. Chưa xác minh bản 1.1 trên Windows hoặc XR18 thật.
+
+**Mục tiêu** — Người mới có thể mở AI Auto, nhấn một nút và chơi nhạc. Ưu tiên giọng hát trong ban nhạc live. Dùng USB để phân tích từng nguồn và mic RTA để kiểm tra âm thanh trong phòng. Giữ Bàn trộn và Chuyên gia cho người cần can thiệp.
+
+## Ưu tiên bản 1.2 · Smart Auto Mixing
+
+Các nhóm bên dưới phân loại theo chủ đề. Thứ tự thực hiện theo bảng này. Những mốc làm sớm giữ nguyên số và chỉ được tính một lần.
+
+| Thứ tự | Phạm vi dự kiến | Cách kiểm chứng |
+|---|---|---|
+| 1 | M108–115 · Thiết lập, nhận diện, soundcheck và đo phòng | Dùng WAV đa kênh có nhãn và OSC mô phỏng. Kiểm tra sai routing, mất nguồn, trùng cổng và nhạc cụ chưa rõ. |
+| 2 | M120 · Ưu tiên giọng hát | So sánh trước và sau trên cùng đoạn thu. Kiểm tra cả lúc ca sĩ ngừng hát để tránh hạ nhạc kéo dài. |
+| 3 | M131–134 · Một nút, bốn thanh chỉnh và mức can thiệp AI | Người mới chạy được mô phỏng, điều chỉnh, dừng và hoàn tác từ giao diện tiếng Việt. |
+| 4 | M139–143 · Giám sát và bảo vệ | Thử tiếng hú, nốt ngân dài, rút USB và mất LAN. Kiểm tra cảnh báo, khóa ghi và hoàn tác. |
+
+**Khi có XR18**, ưu tiên ngay các phép thử phần cứng của M147. Kiểm tra chỉ đọc trước, sau đó mới thử ghi có phê duyệt trên bàn thử đã tắt loa. Giữ gain và routing ở mức đề xuất cho đến khi xác minh giới hạn, đọc lại và khôi phục trên thiết bị thật.
+
+## 1.1 · AI Auto · M101–107
+
+Dấu [x] ghi nhận phần mềm đã triển khai. Việc kiểm chứng phần cứng được theo dõi riêng.
+
+- [x] M101 — Mở AI Auto mặc định và khởi chạy quy trình bằng một nút.
+- [x] M102 — Tìm XR18 qua LAN và chọn USB khi có một thiết bị phù hợp.
+- [x] M103 — Kiểm tra cấu hình USB 18 vào/18 ra, 48 kHz, cổng tín hiệu và trạng thái khóa ghi.
+- [x] M104 — Hiển thị mức tín hiệu, nguồn nhận diện, thay đổi gần nhất và nút tạm giữ phối âm.
+- [x] M105 — Nhớ cấu hình gần nhất theo mixer, USB, ban nhạc và địa điểm.
+- [x] M106 — Thử kết nối lại khi mất mạng. Dừng ghi và chờ người dùng chạy lại.
+- [x] M107 — Tách AI Auto, Bàn trộn và công cụ Chuyên gia.
+
+## 1.2 · Tự thiết lập và vận hành · M108–115
+
+- [ ] M108 — Kiểm tra mixer, USB, đường tín hiệu và bốn bộ FX trước khi chạy.
+- [ ] M109 — Phân tích gain đầu vào, đề xuất mức chỉnh và giới hạn bước thay đổi khi được phép.
+- [ ] M110 — Phân biệt giọng hát và nhạc cụ, đánh dấu nguồn chưa đủ tin cậy.
+- [ ] M111 — Tự đặt tên, màu và biểu tượng kênh, giữ tên người dùng đã đặt.
+- [ ] M112 — Đề xuất đường tín hiệu và chỉ áp dụng sau khi xác nhận.
+- [ ] M113 — Soundcheck cả ban cùng lúc, đo lại sau khi chỉnh.
+- [ ] M114 — Đối chiếu mic RTA với tín hiệu USB để nhận diện đặc tính phòng.
+- [ ] M115 — Báo mức sẵn sàng biểu diễn, nguyên nhân bị chặn và cách xử lý.
+
+## 1.3 · Phối âm theo bài hát · M116–123
+
+- [ ] M116 — Nhận biết thời điểm bắt đầu và kết thúc bài hát.
+- [ ] M117 — Nhận diện thể loại nhạc và giữ cấu hình hiện tại khi chưa chắc chắn.
+- [ ] M118 — Nhận diện đoạn mở đầu, phiên khúc, điệp khúc, solo và kết bài.
+- [ ] M119 — Điều chỉnh bản phối theo từng đoạn với chuyển mức mượt.
+- [ ] M120 — Ưu tiên giọng hát khi nhạc cụ lấn lời. Dự kiến làm sớm trong 1.2.
+- [ ] M121 — Nhận diện và làm nổi bật nhạc cụ đang solo.
+- [ ] M122 — Điều chỉnh vang và delay theo bài hát, nhịp độ và cách hát.
+- [ ] M123 — Giữ cân bằng tổng thể và sắc thái mạnh nhẹ của ban nhạc.
+
+## 1.4 · Cá nhân hóa · M124–130
+
+- [ ] M124 — Học sở thích âm thanh cá nhân từ bản phối được chấp nhận.
+- [ ] M125 — Lưu đặc điểm giọng và cách xử lý cho từng ca sĩ.
+- [ ] M126 — Ghi nhớ nhạc cụ và nhạc công.
+- [ ] M127 — Quản lý nhiều địa điểm và lịch sử đo phòng.
+- [ ] M128 — Học từ thao tác chỉnh fader được người dùng giữ lại.
+- [ ] M129 — Tiếp nhận đánh giá thích hoặc không thích.
+- [ ] M130 — Đề xuất cấu hình cũ khi quay lại địa điểm đã lưu.
+
+## 1.5 · Giao diện tối giản · M131–138
+
+- [ ] M131 — Tự điền thiết lập ban đầu và chỉ hỏi khi còn thiếu dữ liệu.
+- [ ] M132 — Thay đổi màn hình chính theo trạng thái kết nối, đo, chạy và phục hồi.
+- [ ] M133 — Chọn chất âm bằng từ ngữ đời thường. Bốn thanh chỉnh gồm giọng hát, nhạc nền, độ vang và âm trầm.
+- [ ] M134 — Dùng một núm để giới hạn mức can thiệp của AI.
+- [ ] M135 — Hiểu lệnh giọng nói tiếng Việt tự nhiên hơn.
+- [ ] M136 — Trò chuyện với AI để giải thích và yêu cầu thay đổi bản phối.
+- [ ] M137 — Chỉ hiện thao tác phù hợp với tình huống, giữ nút dừng dễ thấy.
+- [ ] M138 — Điều khiển đơn giản từ điện thoại.
+
+## 1.6 · Ổn định và an toàn · M139–148
+
+- [ ] M139 — Đánh giá chất lượng bản phối bằng chỉ số có thể kiểm tra.
+- [ ] M140 — Phát hiện mất nguồn, lỗi micro và dấu hiệu lỗi dây.
+- [ ] M141 — Phân biệt tiếng hú với nốt ngân của nhạc cụ.
+- [ ] M142 — Cảnh báo sớm nguy cơ hú trước khi tăng mạnh.
+- [ ] M143 — Phát hiện thay đổi bất lợi và hoàn tác trong giới hạn đã duyệt.
+- [ ] M144 — Theo dõi CPU, RAM, USB và độ trễ.
+- [ ] M145 — Phục hồi phiên sau sự cố ứng dụng, xác minh trạng thái mixer trước khi ghi.
+- [ ] M146 — Kiểm thử biểu diễn liên tục nhiều giờ.
+- [ ] M147 — Hiệu chuẩn và kiểm thử XR18 thật trên macOS và Windows.
+- [ ] M148 — Đánh giá độ ổn định và điều kiện phát hành.
+
+## 2.0 · Kỹ thuật viên âm thanh AI · M149–158
+
+- [ ] M149 — Tách nguồn bằng AI để hỗ trợ phân tích.
+- [ ] M150 — Huấn luyện mô hình nhận diện nhạc cụ chuyên biệt.
+- [ ] M151 — Đánh giá độ rõ lời hát và cân bằng phổ.
+- [ ] M152 — So sánh âm thanh trên mixer với âm thanh trong phòng theo thời gian thực.
+- [ ] M153 — Phối Monitor riêng theo nhu cầu từng nhạc công.
+- [ ] M154 — Cân chỉnh theo nhiều vị trí nghe.
+- [ ] M155 — Thích ứng với số lượng khán giả và thay đổi âm học.
+- [ ] M156 — Tạo bản phối riêng cho livestream và loa hội trường.
+- [ ] M157 — Tổng hợp báo cáo sau buổi diễn.
+- [ ] M158 — Đánh giá và phát hành SoundMan AI 2.0.
+
+Cập nhật sau mỗi mốc, ghi rõ nền tảng, kết quả mô phỏng và kiểm chứng phần cứng. [Phương án cũ sau M100](ROADMAP-legacy-101-150.md) chỉ dùng để tham khảo.
+
+---
+
+## Lịch sử M51 và hỗ trợ đa nền tảng
 
 M51 đã đóng gói trên macOS, 323 kiểm thử đạt.
 
@@ -16,14 +120,14 @@ dotnet build AutoEQ.slnx --no-restore
 dotnet test AutoEQ.slnx --no-build
 ```
 
-## Tiếp theo
+## Kiểm chứng phần cứng còn lại
 
 1. Đã thêm đường thu Windows ASIO, giữ Capture.m cho Mac. Cần thử driver và XR18 thật. Xác minh 48 kHz, đủ 18 đầu vào đồng bộ, đúng ánh xạ mic RTA, Main và USB, xử lý mất thiết bị. Chặn chức năng chưa hỗ trợ và báo rõ trên UI.
 2. Kiểm tra độc lập OSC chỉ đọc, sau đó thử ghi có phê duyệt trên bàn thử đã tắt loa, đọc lại, kiểm tra mất kết nối và khôi phục. Không dùng kết quả mô phỏng để xác nhận phần cứng.
 
-## Thứ tự đề xuất
+## Lịch sử M52–100
 
-Giữ bốn mục AI Live, Phân tích, Hồ sơ, Cài đặt. Giao diện tiếng Việt, mặc định người mới, ưu tiên giọng hát trong ban nhạc live, FX Send dùng chung. Từ M44 chỉ triển khai, không tạo thêm tài liệu hướng dẫn nếu chưa được yêu cầu.
+Trước bản 1.1, bốn mục chính là AI Live, Phân tích, Hồ sơ và Cài đặt. Giao diện tiếng Việt, mặc định người mới, ưu tiên giọng hát trong ban nhạc live, FX Send dùng chung. Từ M44 chỉ triển khai, không tạo thêm tài liệu hướng dẫn nếu chưa được yêu cầu.
 
 ### 1. M52–56 · Bàn trộn chuyên nghiệp
 
@@ -128,90 +232,35 @@ M76–83 • Windows Debug và Release 443/443 test đạt ở mỗi cấu hình
 
 ### 8. M84–90 · AI học từ chuyên gia âm thanh
 
-- [ ] M84 — Ghi lại thao tác chỉnh âm thanh của chuyên gia khi được cho phép.
-- [ ] M85 — Học cách chỉnh EQ, Compressor và Fader từ dữ liệu đã duyệt.
-- [ ] M86 — So sánh bản phối của AI với bản phối của chuyên gia.
+- [x] M84 — Ghi lại thao tác chỉnh âm thanh của chuyên gia khi được cho phép.
+- [x] M85 — Học cách chỉnh EQ, Compressor và Fader từ dữ liệu đã duyệt.
+- [x] M86 — So sánh bản phối của AI với bản phối của chuyên gia.
 - [ ] M87 — Huấn luyện mô hình AI bằng các bản thu đa kênh thực tế được phép sử dụng.
-- [ ] M88 — Xây dựng thư viện phong cách phối âm.
-- [ ] M89 — Cá nhân hóa bản phối theo ban nhạc, ca sĩ và địa điểm.
-- [ ] M90 — Đánh giá và cải thiện mô hình sau mỗi chương trình dựa trên dữ liệu đã duyệt.
+- [x] M88 — Xây dựng thư viện phong cách phối âm.
+- [x] M89 — Cá nhân hóa bản phối theo ban nhạc, ca sĩ và địa điểm.
+- [x] M90 — Đánh giá và cải thiện mô hình sau mỗi chương trình dựa trên dữ liệu đã duyệt.
+
+M90 • AI Live → Học từ chuyên gia. Shadow chỉ đọc một kênh, lấy mẫu XR18 khoảng 4 giây/lần. Học cục bộ từ các phiên đã duyệt bằng hồi quy theo mẫu gần nhất, tách Mẫu, WAV và XR18. M87 đã có đường phân tích WAV và kiểm thử tín hiệu tổng hợp, chưa có bộ thu thực tế được duyệt để đánh giá. Chưa xác minh XR18 thật hoặc Windows cho M90.
 
 ### 9. M91–100 · Vận hành chương trình thông minh
 
-- [ ] M91 — Quản lý danh sách bài hát (Setlist).
-- [ ] M92 — Tự động chuyển Scene theo bài hát.
-- [ ] M93 — Điều khiển bằng giọng nói tiếng Việt.
-- [ ] M94 — Vận hành tự động trong giới hạn an toàn, cho phép người dùng khóa thông số hoặc dừng AI bất kỳ lúc nào.
-- [ ] M95 — Tích hợp trợ lý AI giải thích và tư vấn kỹ thuật âm thanh.
-- [ ] M96 — Ghi âm đa kênh và xuất bản phối sau chương trình.
-- [ ] M97 — Cho phép từng nhạc công điều khiển Monitor cá nhân.
-- [ ] M98 — Mở rộng hỗ trợ sang X32, M32 và các bàn trộn khác.
-- [ ] M99 — Đồng bộ hồ sơ và sao lưu cấu hình.
-- [ ] M100 — Phát hành SoundMan AI 1.0.
+- [x] M91 — Quản lý danh sách bài hát (Setlist).
+- [x] M92 — Tự động chuyển Scene theo bài hát.
+- [x] M93 — Điều khiển bằng giọng nói tiếng Việt.
+- [x] M94 — Vận hành tự động trong giới hạn an toàn, cho phép người dùng khóa thông số hoặc dừng AI bất kỳ lúc nào.
+- [x] M95 — Tích hợp trợ lý AI giải thích và tư vấn kỹ thuật âm thanh.
 
-### 10. M101–110 · AI đánh giá âm thanh theo cảm nhận người nghe
+M91–95 • AI Live → Chương trình. Cảnh theo bài dùng thể loại, BPM và độ vang cho bộ xử lý FX hiện có. Không nạp toàn bộ scene phần cứng. Whisper nhận tiếng Việt cục bộ, cần tải mô hình lần đầu trên máy mới. Trợ lý dùng các quy tắc và kết quả phân tích trên máy. Chỉ chỉnh fader bằng lệnh trong mô phỏng. Đã thử giọng tổng hợp và AI Live mô phỏng trên Mac. Chưa thử mic thoại thật, XR18 thật hoặc Windows cho M95.
 
-- [ ] M101 — Đánh giá chất lượng tổng thể bản phối.
-- [ ] M102 — Phát hiện âm thanh đục, chói, mỏng hoặc thiếu lực.
-- [ ] M103 — Đánh giá độ rõ lời của ca sĩ.
-- [ ] M104 — Phân tích chiều sâu và không gian stereo.
-- [ ] M105 — Đánh giá độ cân bằng giữa các nhạc cụ theo cảm nhận người nghe.
-- [ ] M106 — Phát hiện các đặc điểm âm thanh có thể gây mệt tai khi nghe lâu.
-- [ ] M107 — So sánh với bản phối tham chiếu do người dùng cung cấp.
-- [ ] M108 — Đề xuất nhiều phương án phối âm để người dùng nghe thử.
-- [ ] M109 — Đánh giá hiệu quả bằng cách so sánh bản phối trước và sau khi chỉnh.
-- [ ] M110 — Tự động cải thiện bản phối trong giới hạn an toàn.
+- [x] M96 — Ghi âm đa kênh và xuất bản phối sau chương trình.
+- [x] M97 — Cho phép từng nhạc công điều khiển Monitor cá nhân.
+- [x] M98 — Mở rộng hỗ trợ sang X32, M32 và các bàn trộn khác.
+- [x] M99 — Đồng bộ hồ sơ và sao lưu cấu hình.
+- [x] M100 — Phát hành SoundMan AI 1.0.
 
-### 11. M111–120 · AI tối ưu hệ thống loa
+1.0.0 • Bản phân phối cục bộ macOS Apple Silicon (.pkg, ký ad hoc cho ứng dụng) và Windows x64 (.zip tự chứa). Chưa công bố lên dịch vụ bên ngoài. Đã kiểm thử trên Mac và với OSC mô phỏng. Windows và mixer thật cần kiểm chứng riêng.
 
-- [ ] M111 — Tự động đo đáp tuyến tần số của hệ thống loa.
-- [ ] M112 — Cân chỉnh EQ cho loa Main.
-- [ ] M113 — Căn chỉnh Delay giữa loa Main và Sub.
-- [ ] M114 — Căn chỉnh pha giữa các cụm loa.
-- [ ] M115 — Tối ưu phân tần (Crossover) trên thiết bị tương thích.
-- [ ] M116 — Đo âm thanh tại nhiều vị trí trong khu vực khán giả.
-- [ ] M117 — Lập bản đồ phủ âm.
-- [ ] M118 — Giám sát mức áp suất âm thanh (SPL) và mức phơi nhiễm âm thanh.
-- [ ] M119 — Tối ưu loa Delay và Front Fill.
-- [ ] M120 — Tự động hiệu chỉnh hệ thống PA sau khi người dùng phê duyệt.
-
-### 12. M121–130 · AI điều khiển sân khấu
-
-- [ ] M121 — Nhận diện cấu trúc bài hát theo thời gian thực.
-- [ ] M122 — Dự đoán thời điểm chuyển đoạn.
-- [ ] M123 — Nhận diện nhạc cụ đang chơi solo.
-- [ ] M124 — Nhận diện ca sĩ đang hát bằng âm thanh và hình ảnh từ camera.
-- [ ] M125 — Theo dõi vị trí ca sĩ trên sân khấu.
-- [ ] M126 — Đồng bộ âm thanh với hệ thống ánh sáng DMX.
-- [ ] M127 — Đồng bộ âm thanh với nội dung trên màn hình LED.
-- [ ] M128 — Điều khiển chương trình qua MIDI và Timecode.
-- [ ] M129 — Xử lý tình huống phát sinh ngoài Setlist.
-- [ ] M130 — Điều phối chương trình bằng AI.
-
-### 13. M131–140 · AI thu âm và hậu kỳ
-
-- [ ] M131 — Tự động làm sạch bản thu đa kênh.
-- [ ] M132 — Giảm âm thanh lọt giữa các micro.
-- [ ] M133 — Cho phép người dùng chọn chỉnh cao độ giọng hát.
-- [ ] M134 — Căn chỉnh thời điểm chơi của các nhạc cụ.
-- [ ] M135 — Tự động trộn các kênh thành bản phối (Mixdown).
-- [ ] M136 — Hoàn thiện bản phối bằng AI (Mastering).
-- [ ] M137 — Tạo bản phối riêng cho livestream.
-- [ ] M138 — Tạo bản phối riêng cho khán giả tại sân khấu.
-- [ ] M139 — Xuất bản thu tối ưu cho từng nền tảng.
-- [ ] M140 — Hoàn thiện quy trình hậu kỳ tự động.
-
-### 14. M141–150 · Hệ sinh thái SoundMan AI 2.0
-
-- [ ] M141 — Hỗ trợ nhiều bàn trộn hoạt động đồng thời.
-- [ ] M142 — Hỗ trợ mạng âm thanh Dante và AES67.
-- [ ] M143 — Thiết lập hệ thống máy chủ dự phòng.
-- [ ] M144 — Tự động chuyển sang máy dự phòng khi máy chính gặp sự cố.
-- [ ] M145 — Xây dựng nền tảng plugin DSP mở rộng.
-- [ ] M146 — Xây dựng thư viện preset cộng đồng.
-- [ ] M147 — Quản lý nhiều sân khấu từ một trung tâm.
-- [ ] M148 — Phát triển thiết bị SoundMan AI Box xử lý tại chỗ, hoạt động ngoại tuyến và cho phép điều khiển bằng điện thoại hoặc máy tính bảng.
-- [ ] M149 — Kiểm thử và đánh giá trong môi trường biểu diễn chuyên nghiệp.
-- [ ] M150 — Phát hành SoundMan AI 2.0.
-
-Cập nhật trạng thái sau mỗi milestone, ghi rõ hệ điều hành, kiểm thử mô phỏng và phần đã xác minh bằng thiết bị thật.
+- M96 thu 18 kênh USB liên tục theo phần 5 phút khi chạy AI Live hoặc chỉ thu. Xuất lại stereo từ CH 01–16 với bản phối hiện tại.
+- M97 mỗi Bus có phiên HTTPS riêng, mã riêng và giới hạn Send. Không tự mở Send đang tắt trên XR18.
+- M98 chỉ đọc fader và bật/tắt của dòng X32/M32, X AIR và M AIR. Chưa hỗ trợ tự ghi hoặc thu đa kênh cho các mixer ngoài XR18.
+- M99 đồng bộ thủ công qua thư mục chung. Nhập hồ sơ hoàn tất và các tệp chưa có, giữ bản cục bộ khi xung đột. Không đồng bộ bản ghi âm, khóa truy cập hay nhật ký phục hồi mixer.

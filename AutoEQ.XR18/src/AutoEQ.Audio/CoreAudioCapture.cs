@@ -99,6 +99,13 @@ public sealed partial class CoreAudioCapture : IAudioCapture, IMeasurementCaptur
         },token);
     }
 
+    public Task RecordInputs(UsbDevice device,Action<float[],int> consume,CancellationToken token)
+    {
+        Check(device);
+        if(!IsXr18(device))throw new IOException("Cần USB XR18.");
+        return ReadInput(device,consume,token);
+    }
+
     private async Task ReadInput(UsbDevice device, Action<float[],int> consume, CancellationToken token)
     {
         if(OperatingSystem.IsWindows())

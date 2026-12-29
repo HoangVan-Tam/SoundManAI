@@ -25,11 +25,11 @@ internal sealed partial class RoomPanel
     {
         saveEmpty.Click+=(_,_)=>{if(currentRoom!=null){emptyRoom=currentRoom;UpdateComparison();}};
         audience.IsCheckedChanged+=(_,_)=>{if(Demo && lastFrame!=null)ObserveRoom(lastFrame,true);};
-        board.Children.Add(styleAdvice);
-        board.Children.Add(roomSummary);
-        board.Children.Add(Row(saveEmpty,audience,roomChange));
+        journalView.Children.Add(styleAdvice);
+        journalView.Children.Add(roomSummary);
+        journalView.Children.Add(Row(saveEmpty,audience,roomChange));
         monitorTools=new StackPanel{Children={Row(member,preference,balanceBus,undoBus),monitorAdvice}};
-        board.Children.Add(monitorTools);
+        monitorView.Children.Add(monitorTools);
         destination.SelectionChanged+=(_,_)=>{
             if(MonitorIndex<0)return;
             var saved=monitorMembers[MonitorIndex];

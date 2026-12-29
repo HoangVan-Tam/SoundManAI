@@ -204,6 +204,7 @@ public sealed partial class BandDesk
                 bool speaking=expression.Pause || last[n].Source.Kind==Instrument.Speech || cues.First(x=>x.Channel==n).Activity==VocalActivity.Speech;
                 double goal=ceiling-(speaking?6:0);
                 if(coordinated && !expression.Pause)goal=Math.Min(goal,s<=2?voices[n].ReverbDb:voices[n].DelayDb);
+                if(integrated && smart!=null && !speaking && cap>0)goal=smart.Wet(goal,ceiling);
                 if(expression.SendCut is >0 and <=6)goal=Math.Max(-40,goal-expression.SendCut);
                 float next=!selected?0:old==0?BandLevels.Raw(goal-6):
                     Math.Min(cap,BandLevels.Raw(Math.Clamp(goal,BandLevels.Db(old)-3,BandLevels.Db(old)+3)));
@@ -221,6 +222,7 @@ public sealed partial class BandDesk
                 var c=RackChange(n) with{Slot=s,FxType=rackTypes[s],Send=old,NextSend=next,
                     FxReason=FxSelection.Name(s)+(selected?" • chọn":" • ngắt gửi")};
                 rackNow[key]=await Write(c,c.SendKey,old,next);
+                DisplayRevision++;
                 if(rackNow[key]>cap+.0011f)throw new IOException("FX vượt mốc đầu phiên.");
             }
         }

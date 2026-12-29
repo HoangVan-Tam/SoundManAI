@@ -28,7 +28,7 @@ public sealed partial class BandDesk
         plan.Clear();armed=true;
     }
 
-    public void PauseLive(){singingRounds=restRounds=0;Passage=new();timeTrend.Clear();rackTrend.Clear();proposedFx.Clear();fxTrend.Clear();masked.Clear();wetStreak.Clear();previous.Clear();deficits.Clear();streak.Clear();stable.Clear();}
+    public void PauseLive(){masking.Clear();underTarget.Clear();singingRounds=restRounds=0;Passage=new();timeTrend.Clear();rackTrend.Clear();proposedFx.Clear();fxTrend.Clear();masked.Clear();wetStreak.Clear();previous.Clear();deficits.Clear();streak.Clear();stable.Clear();}
 
     public async Task ArmFull(BandSource[] sources,int slot,bool consent,CancellationToken token)
     {
@@ -119,7 +119,7 @@ public sealed partial class BandDesk
             var state=await d.ReadAsync(token);
             if(!state.Same(eqBaseline[n]))throw new IOException($"{s.Label} đã đổi EQ. Dừng.");
             EqReview? eq=null;
-            if(!Locked(n,LiveControl.Eq) && !(afterAlarm && shields.TryGetValue(s.Path,out var protectedEq) && protectedEq.Steps>0) && !history.Any(v=>v.Before!=null) && state.Values["on"]==1 && !state.Linked &&
+            if((smart==null || liveCues==null || smart.AllowsEq(s)) && !Locked(n,LiveControl.Eq) && !(afterAlarm && shields.TryGetValue(s.Path,out var protectedEq) && protectedEq.Steps>0) && !history.Any(v=>v.Before!=null) && state.Values["on"]==1 && !state.Linked &&
                 Enumerable.Range(1,4).Count(i=>state.Type(i)==2 && state.Flat(i))>Reserved(s.Path) &&
                 !Enumerable.Range(1,4).Any(i=>state.Type(i)==2 && !state.Flat(i) && Math.Abs(Math.Log2(state.Band(i).Hz/s.Tone.Hz))<.45))
             {
@@ -153,7 +153,11 @@ public sealed partial class BandDesk
                 foreach(var k in stable.Keys.Where(k=>k.Item1==n).ToArray())stable.Remove(k);
             }
         }
-        if(liveCues is {Length:>0})PlanPriority(sources,liveCues,headroom);
+        if(liveCues is {Length:>0})
+        {
+            if(smart is {} options)SmartPriority(sources,liveCues,headroom,options);
+            else PlanPriority(sources,liveCues,headroom);
+        }
         if(plan.Count>0)
         {
             if(combined)
@@ -170,10 +174,10 @@ public sealed partial class BandDesk
             await CommitBatch(true,log,token,true);
             foreach(var (c,_,eq) in plan)
             {
-                if(c.Timing!=null){await RefreshTiming(c,token);continue;}
+                if(c.Timing!=null){await RefreshTiming(c,token);DisplayRevision++;continue;}
                 if(c.Threshold!=null)
                 {
-                    await RefreshThreshold(c,token);
+                    await RefreshThreshold(c,token);DisplayRevision++;
                     if(complete && !c.Threshold.Gate)stable.Remove((c.Source.Channel,Knob.Makeup));
                     continue;
                 }
@@ -186,7 +190,8 @@ public sealed partial class BandDesk
                     else ducked.Remove(c.Source.Channel);
                 }
                 last[c.Source.Channel]=c with{Priority=false,Fader=f,NextFader=f,Send=fx,NextSend=fx};
-                if(eq!=null)eqBaseline[c.Source.Channel]=changed.Last(v=>v.Source.Channel==c.Source.Channel).After!;
+                if(eq!=null)eqBaseline[c.Source.Channel]=changed.Last(v=>v.Source.Channel==c.Source.Channel && v.After!=null).After!;
+                DisplayRevision++;
             }
         }
         armed=true;

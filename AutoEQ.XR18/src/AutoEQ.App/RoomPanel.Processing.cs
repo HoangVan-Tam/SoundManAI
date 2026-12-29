@@ -8,7 +8,7 @@ namespace AutoEQ.App;
 internal sealed partial class RoomPanel
 {
     readonly ChannelProcessing[] processing=Enumerable.Range(0,16).Select(_=>new ChannelProcessing()).ToArray();
-    readonly Button openEditor=Small("Chỉnh kênh",100),resetEditor=Small("Đặt lại kênh",104);
+    readonly Button resetEditor=Small("Đặt lại kênh",104);
     readonly StackPanel editor=new(){Spacing=5};
     readonly TextBlock editTitle=Text(""),axis=Text(""),editHint=Text("");
     readonly Button[] pages=new Button[4],bands=new Button[4];
@@ -17,9 +17,10 @@ internal sealed partial class RoomPanel
     readonly ResponsePlot response=new();
     readonly StackPanel bandRow=new(){Orientation=Avalonia.Layout.Orientation.Horizontal,Spacing=5};
     int page,band;
-    bool editing,loadingEditor;
+    bool loadingEditor;
     ChannelProcessing CurrentStrip=>processing[selected-1];
-    float MixSend(int channel,int slot)=>processing[channel-1].Send(slot-1,desk?.PracticeFxSend(channel,slot)??0);
+    float MixSend(int channel,int slot)=>Demo?processing[channel-1].Send(slot-1,desk?.PracticeFxSend(channel,slot)??0):
+        liveStrips[channel-1]?.Sends[slot-1]??0;
 
     void BuildEditor()
     {
@@ -27,7 +28,7 @@ internal sealed partial class RoomPanel
         response.Edit=(index,value)=>{
             if(Manual)knobs[index].Value=Math.Clamp(value,knobs[index].Minimum,knobs[index].Maximum);
         };
-        openEditor.Click+=(_,_)=>{editing=!editing;RefreshBoard();};
+
         var header=Row(editTitle);
         string[] names=["EQ","Compressor","Gate","FX Send"];
         var controls=new StackPanel{Spacing=3,Width=285};
@@ -41,7 +42,7 @@ internal sealed partial class RoomPanel
             bands[i].Click+=(_,_)=>{band=k;RefreshEditor();};
             bandRow.Children.Add(bands[i]);
             labels[i]=Text("");
-            knobs[i]=new Slider{Height=26,IsSnapToTickEnabled=true};
+            knobs[i]=new Slider{MinHeight=34,IsSnapToTickEnabled=true};
             knobs[i].ValueChanged+=(_,_)=>EditValue(k);
             controls.Children.Add(labels[i]);
             controls.Children.Add(knobs[i]);
@@ -49,6 +50,7 @@ internal sealed partial class RoomPanel
         resetEditor.Click+=(_,_)=>{
             if(!Manual || active!=null)return;
             processing[selected-1]=new();
+            for(int i=0;i<4;i++)editedEq[selected-1,i]=false;
             RefreshBoard();
         };
         header.Children.Add(resetEditor);
@@ -56,17 +58,17 @@ internal sealed partial class RoomPanel
         editor.Children.Add(Row(new StackPanel{Spacing=4,Children={response,axis}},controls));
         editor.Children.Add(bandRow);
         editor.Children.Add(editHint);
-        board.Children.Add(editor);
+        channelView.Children.Add(editor);
     }
 
     void RefreshEditor()
     {
-        openEditor.IsVisible=Demo && OneTouch;
-        editor.IsVisible=editing && openEditor.IsVisible;
-        openEditor.Content=editor.IsVisible?"Đóng chỉnh": "Chỉnh kênh";
+        var live=liveStrips[selected-1];
+        editor.IsVisible=view==1 && (Demo && OneTouch || !Demo && live!=null);
         if(!editor.IsVisible)return;
         loadingEditor=true;
-        editTitle.Text=$"CH {selected:00}   /   Mô phỏng";
+        editTitle.Text=$"CH {selected:00}   /   {(Demo?"Mô phỏng":"XR18 · chỉ xem")}";
+        resetEditor.IsVisible=Demo;
         resetEditor.IsEnabled=Manual && active==null;
         bandRow.IsVisible=page==0;
         for(int i=0;i<4;i++)
@@ -87,7 +89,23 @@ internal sealed partial class RoomPanel
             knob.SmallChange=knob.TickFrequency=step;
             knob.Value=value;
         }
-        var p=CurrentStrip;
+        var p=DisplayStrip();
+        bool available=Demo || page switch
+        {
+            0=>live!.Eq.Values["on"]==1 && Enumerable.Range(1,4).All(i=>live.CanPlot(i) || live.Eq.Flat(i)),
+            1=>live!.Compressor!=null,
+            2=>live!.Gate!=null,
+            _=>live!.Sends.All(v=>v!=null)
+        };
+        response.IsVisible=axis.IsVisible=available;
+        if(!available)
+        {
+            editHint.Text=page==0?"EQ · "+(live!.Eq.Values["on"]==1?"Chỉ đọc thông số":"Đã tắt")+" · "+
+                string.Join("   /   ",Enumerable.Range(1,4).Select(i=>$"Dải {i}  {live.Eq.Band(i).Hz:0} Hz  {live.Eq.Band(i).Gain:0.#} dB  Q {live.Eq.Band(i).Q:0.##}")):
+                "Chưa có số liệu đã xác minh cho bộ xử lý này.";
+            loadingEditor=false;
+            return;
+        }
         var eq=p.Band(band);
         switch(page)
         {
@@ -119,6 +137,7 @@ internal sealed partial class RoomPanel
         }
         editHint.Text=Manual?"Kéo trên đồ thị hoặc chỉnh thanh trượt. Chỉnh tay sẽ khóa AI. Đặt lại kênh giữ các khóa AI.":"Chỉ xem • kết thúc phiên và xử lý lịch sử để chỉnh.";
         if(Manual && page is 1 or 2)editHint.Text="Kéo ngang để chỉnh ngưỡng. Dùng thanh trượt để chỉnh các thông số khác. Chỉnh tay sẽ khóa AI.";
+        if(!Demo)editHint.Text="XR18 • Chỉ xem thông số AI đã đọc lại.";
         response.DrawCurve(page,band,p,i=>MixSend(selected,i+1));
         loadingEditor=false;
     }
@@ -133,7 +152,7 @@ internal sealed partial class RoomPanel
             _=>LiveControl.Fx};
         if(!chosenLocks.Contains((selected,key)))
         {
-            if(active!=null && desk?.TryLock(selected,key)!=true)
+            if(active!=null && !observing && desk?.TryLock(selected,key)!=true)
             {
                 RefreshEditor();
                 editHint.Text="AI đang ghi, thử lại sau.";
@@ -146,13 +165,14 @@ internal sealed partial class RoomPanel
         switch(page)
         {
             case 0:
-                var eq=p.Band(band);
+                var eq=DisplayStrip().Band(band);
+                editedEq[selected-1,band]=true;
                 p.SetBand(band,index switch{0=>eq with{Hz=v},1=>eq with{Gain=v},_=>eq with{Q=v}});
                 break;
             case 1:p.SetCompressor(knobs[0].Value,knobs[1].Value,knobs[2].Value);break;
             case 2:p.SetGate(knobs[0].Value,knobs[1].Value);break;
             case 3:p.SetSend(index,(float)v);break;
         }
-        RefreshBoard();
+        ManualExample();RefreshBoard();
     }
 }

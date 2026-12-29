@@ -55,6 +55,18 @@ public sealed class MixerSyncTests:IAsyncLifetime
     }
 
     [Fact]
+    public async Task ShadowReadsOnlyAndConvertsParameters()
+    {
+        var values=await ExpertMix.Observe(mixer,1,stop.Token,Port);
+        Assert.Equal(-10,values[0]);
+        Assert.Equal(-30,values[5]);
+        Assert.Equal(-40,values[6]);
+        Assert.Equal(0,values[1]);
+        Assert.Equal(-10,values[10]);
+        Assert.Equal(0,writes);
+    }
+
+    [Fact]
     public async Task ManualStopLeavesReadOnlyAccessAndBlocksNewSends()
     {
         using var sync=Open();

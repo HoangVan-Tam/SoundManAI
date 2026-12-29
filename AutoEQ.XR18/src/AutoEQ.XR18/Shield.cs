@@ -139,6 +139,7 @@ public sealed partial class BandDesk
                 changed[^1]=changed[^1] with{Verified=true,After=session.Current,Shield=new(route,result.Hz,result.Gain,result.Q)};
                 Save();
                 if(route.Bus==0)eqBaseline[route.Mic]=session.Current;
+                DisplayRevision++;
                 stage?.Remember(route,result.Hz);
                 lines.Add($"{route.Label} • {result.Hz:F0} Hz");
             }

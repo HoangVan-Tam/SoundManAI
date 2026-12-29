@@ -2,7 +2,7 @@
   <PropertyGroup>
     <Bin>$(MSBuildThisFileDirectory)..\bin</Bin>
     <Stage>$(Bin)\publish-$([System.Guid]::NewGuid())</Stage>
-    <Installer>$(Bin)\SoundManAI-0.83.0-win-x64.exe</Installer>
+    <Installer>$(Bin)\SoundManAI-1.1.1-win-x64.exe</Installer>
   </PropertyGroup>
   <Target Name="Package">
     <Exec Command="dotnet publish ../src/AutoEQ.App -c Release -r win-x64 --self-contained true -o &quot;$(Stage)&quot; -v:q" />

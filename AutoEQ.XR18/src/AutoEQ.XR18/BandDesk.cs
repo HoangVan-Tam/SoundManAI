@@ -354,6 +354,18 @@ public sealed partial class BandDesk:IDisposable
                         await d.CommitAsync(undo,true,token);
                     }
                 }
+                int n=c.Source.Channel;
+                if(c.Before!=null && (c.Shield==null || c.Shield.Route.Bus==0))eqBaseline[n]=c.Before;
+                if(last.TryGetValue(n,out var previous))
+                {
+                    if(c.NextFader!=c.Fader && !c.FaderTaken)previous=previous with{Fader=c.Fader,NextFader=c.Fader};
+                    if(c.NextSend!=c.Send && c.Slot==previous.Slot)previous=previous with{Send=c.Send,NextSend=c.Send};
+                    last[n]=previous;
+                }
+                if(c.Threshold is {} old)processors[(n,old.Gate)]=old;
+                if(c.Timing is {} timingEdit)processors[(n,timingEdit.Gate)]=timingEdit.State;
+                if(c.NextSend!=c.Send && rackNow.ContainsKey((n,c.Slot)))rackNow[(n,c.Slot)]=c.Send;
+                DisplayRevision++;
                 changed.RemoveAt(changed.Count-1);Save();log($"{c.Source.Label} • đã trả lại");
             }
         }

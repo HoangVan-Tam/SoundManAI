@@ -119,6 +119,7 @@ public sealed class MixerSync : IDisposable
         finally{busy=false;}
     }
     public Task Apply(float target,bool approved)=>Change(target,approved,false);
+    internal Task SendMonitor(float target,CancellationToken token)=>Change(target,true,false,token);
     public Task Restore(bool approved)=>Change(Pending?.Before??throw new InvalidOperationException(),approved,true);
     public async Task Keep(bool approved)
     {
@@ -133,7 +134,7 @@ public sealed class MixerSync : IDisposable
         File.Delete(file);
         Pending=null;
     }
-    async Task Change(float target,bool approved,bool restore)
+    async Task Change(float target,bool approved,bool restore,CancellationToken permission=default)
     {
         if(!approved || busy || restore!=(Pending!=null) || Value is not float expected)
             throw new InvalidOperationException("Cần đọc và xác nhận lại trước khi ghi.");
@@ -155,6 +156,7 @@ public sealed class MixerSync : IDisposable
             if(restore && original==target){File.Delete(file);Pending=null;return;}
             if(restore && !Matches(original,Pending!.Target))
                 throw new IOException("Thông số đã đổi. Không ghi đè thay đổi bên ngoài.");
+            permission.ThrowIfCancellationRequested();
             if(!restore)
             {
                 var backup=new Backup(device,Parameter.Path,original,target);
@@ -163,7 +165,8 @@ public sealed class MixerSync : IDisposable
             using var socket=new UdpClient(AddressFamily.InterNetwork);
             socket.Connect(peer);
             token.ThrowIfCancellationRequested();
-            await SessionSafety.Send(device,socket,packet,token);
+            using var authorized=CancellationTokenSource.CreateLinkedTokenSource(token,permission);
+            await SessionSafety.Send(device,socket,packet,authorized.Token);
             await Task.Delay(70,token);
             long beforeRead=revision;
             var actual=await Read(token);

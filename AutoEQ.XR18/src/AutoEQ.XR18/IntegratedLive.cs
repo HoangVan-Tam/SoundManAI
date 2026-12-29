@@ -35,6 +35,7 @@ public sealed partial class BandDesk
         await ArmProtected(sources,0,routes,rta,main,true,ct,true,memory);
         armed=false;
         foreach(var v in vocals)fxOrigin.Add(v.Channel,rackStart[(v.Channel,1)]);
+        masking.Clear();underTarget.Clear();recovered.Clear();SmartStatus="";
         integratedRound=0;integrated=true;armed=true;
     }
 
@@ -50,6 +51,10 @@ public sealed partial class BandDesk
            sources.Any(s=>!double.IsFinite(s.Peak) || s.Peak> -12 || s.Peak<s.Level))
         {
             PauseLive();plan.Clear();LiftStatus="Giữ toàn bộ • kiểm tra đỉnh và tín hiệu Main / RTA.";return;
+        }
+        if(smart is {Strength:0})
+        {
+            PauseLive();plan.Clear();SmartStatus=LiftStatus="Chỉ giám sát • vẫn dò hú";return;
         }
         int first=changed.Count;
         try

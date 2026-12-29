@@ -27,17 +27,17 @@ internal sealed partial class RoomPanel
             (player?.Gains??liveGain).Reset();
             RefreshGain();
         };
-        board.Children.Add(Row(Text("GAIN"),gainSummary,jumpHot,resetGain));
-        board.Children.Add(gainDetail);
-        board.Children.Add(passageInfo);
+
+
+        journalView.Children.Add(passageInfo);
         studioInfo.TextWrapping=Avalonia.Media.TextWrapping.Wrap;
         studioInfo.MaxWidth=980;
         studioInfo.Foreground=Brushes.Gold;
-        board.Children.Add(studioInfo);
+        journalView.Children.Add(studioInfo);
         maskingInfo.Foreground=Brushes.Gold;
         maskingInfo.TextWrapping=Avalonia.Media.TextWrapping.Wrap;
         maskingInfo.MaxWidth=980;
-        board.Children.Add(maskingInfo);
+        journalView.Children.Add(maskingInfo);
     }
 
     static IBrush GainColor(GainState state)=>state switch{
@@ -71,7 +71,7 @@ internal sealed partial class RoomPanel
         {
             var reading=gainReadings[i];
             var badge=gainBadges[i];
-            badge.Text=reading.State==GainState.Waiting?"—":reading.Label;
+            badge.Text=reading.State==GainState.Waiting?"":reading.Label;
             badge.Foreground=GainColor(reading.State);
             if(!reading.Warning)continue;
             count++;

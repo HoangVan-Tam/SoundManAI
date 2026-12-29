@@ -27,7 +27,7 @@ internal sealed partial class RoomPanel
         transport.Children.Add(Row(seekWav,timeWav));
         transport.Children.Add(playbackHint);
         soundcheckPanel.Children.Add(transport);
-        board.Children.Add(soundcheckPanel);
+        mediaView.Children.Add(soundcheckPanel);
         fileWav.MaxWidth=690;
         playbackHint.MaxWidth=970;
         fileWav.Text="WAV 48 kHz • một tệp đa kênh hoặc nhiều tệp cùng điểm bắt đầu";
@@ -82,12 +82,13 @@ internal sealed partial class RoomPanel
         if(!Demo || !OneTouch || !showing || active!=null || desk==null || desk.Pending)return;
         try
         {
-            var source=new SoundcheckRecording(paths);
+            var files=paths.ToArray();
+            var source=new SoundcheckRecording(files);
             try
             {
                 CloseSoundcheck();
                 volumeWav.Value=-18;
-                player=new(source,PlaybackMix(source.Channels));
+                player=new(source,PlaybackMix(source.Channels));wavPaths=files;
             }
             catch{source.Dispose();throw;}
             priorStatus=status.Text;
@@ -136,7 +137,7 @@ internal sealed partial class RoomPanel
     {
         soundcheckClock.Stop();
         player?.Dispose();
-        player=null;
+        player=null;wavPaths=[];
         if(priorStatus!=null){status.Text=priorStatus;priorStatus=null;}
         transport.IsVisible=false;
         fileWav.Text="WAV 48 kHz • một tệp đa kênh hoặc nhiều tệp cùng điểm bắt đầu";

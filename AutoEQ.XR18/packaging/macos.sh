@@ -18,4 +18,4 @@ test -d "$app/Contents/MacOS/Yamnet"
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
 pkgbuild --component "$app" --install-location /Applications \
-  --identifier local.soundman.autoeq.xr18 --version 0.83.0 "bin/SoundManAI-0.83.0-$rid.pkg"
+  --identifier local.soundman.autoeq.xr18 --version 1.1.1 "bin/SoundManAI-1.1.1-$rid.pkg"

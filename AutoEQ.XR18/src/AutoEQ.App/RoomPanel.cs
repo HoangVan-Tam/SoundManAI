@@ -85,25 +85,28 @@ internal sealed partial class RoomPanel:StackPanel
             };
             kind.SelectionChanged+=(_,_)=>Reset();
         }
-        status.Foreground=Brushes.Gold;history.Foreground=Brushes.Turquoise;
-        stop.Background=Brushes.DarkRed;
-        start.Background=Brush.Parse("#12675D");stop.Background=Brush.Parse("#873747");
+        status.Foreground=dim;history.Foreground=dim;
+        start.Height=stop.Height=38;
+        stop.CornerRadius=start.CornerRadius=new(7);start.FontWeight=FontWeight.Bold;
+        start.Background=accent;start.Foreground=Brush.Parse("#09221E");stop.Background=Brush.Parse("#A03646");
         var actions=new DockPanel{Children={Row(listen,start,stop),status}};status.Margin=new Avalonia.Thickness(14,6);
         Children.Add(actions);
         int normalPosition=Children.IndexOf(actions);
         bool[]? earlierChannels=null;
-        alarm.Foreground=Brushes.Orange;Children.Add(alarm);Children.Add(quality);Children.Add(consent);
+        alarm.FontSize=13;alarm.Foreground=Brushes.Orange;Children.Add(alarm);Children.Add(quality);Children.Add(consent);
         Children.Add(limits);
-        Children.Add(Row(confirm,undo,keep));
-        SessionTools();
+        var recovery=Row(confirm,undo,keep);Children.Add(recovery);
+        SessionTools();BuildExpert();BuildShow();BuildRelease();
         Children.Add(new ScrollViewer{Content=history,MaxHeight=165});
         foreach(var b in new[]{usb,mic,mix,delay,slot,direction})b.SelectionChanged+=(_,_)=>Reset();
         direction.SelectionChanged+=(_,_)=>{
+            Children.Remove(recovery);
             int position=OneTouch?3:normalPosition;
             if(Children.IndexOf(actions)!=position)
             {
                 Children.Remove(actions);Children.Insert(position,actions);
             }
+            Children.Insert(OneTouch?position+1:Children.IndexOf(limits)+1,recovery);
             applying=true;
             try
             {
@@ -164,11 +167,12 @@ internal sealed partial class RoomPanel:StackPanel
     public void Connect(Mixer? current)
     {
         if(current==mixer)return;
-        Array.Clear(receivedFaders);
+        CloseBuses();Array.Clear(receivedFaders);
+        if(!Demo && mixer!=null && current!=mixer)interrupted=true;
         mixer=current;
         if(!Demo){if(active!=null)Stop();else Reset();}
     }
-    public void Stop(){StopSoundcheck();active?.Cancel();}
+    public void Stop(){CloseBuses();fileWork?.Cancel();CancelSpeech();StopSoundcheck();active?.Cancel();}
     public void Leave(){EndRemote();Stop();preview=null;consent.IsChecked=confirm.IsChecked=false;Enable();}
     public void Shutdown(){EndRemote();CloseSoundcheck();Stop();if(active==null)desk?.Dispose();}
     void Reset()
@@ -195,7 +199,7 @@ internal sealed partial class RoomPanel:StackPanel
         preview=null;quality.Text="";consent.IsChecked=confirm.IsChecked=false;
         foreach(var x in inputs)x.detail.Text="—";
         desk?.Dispose();desk=null;
-        if(player==null)status.Text=Demo?"Mô phỏng • không ghi XR18. Mở WAV để nghe bản thu.":"Đo thử chỉ đọc • cần kết nối LAN để ghi.";
+        if(player==null)status.Text=Demo?"Kéo fader để phối thử hoặc mở tệp WAV trong Thu & phát.":"Đo thử chỉ đọc • cần kết nối LAN để ghi.";
         memory=null;
         try
         {
@@ -279,14 +283,26 @@ internal sealed partial class RoomPanel:StackPanel
     }
     async Task Run(Button action)
     {
-        if(active!=null || !action.IsEnabled || player!=null)return;
+        if(profileBusy || observing || active!=null || !action.IsEnabled || player!=null)return;
         using var cancel=new CancellationTokenSource();
         var token=cancel.Token;var owner=mixer;
         Avalonia.Threading.DispatcherTimer? plot=null;
         if(action==start || action==listen || action==findSources)liveGain.Reset();
-        active=cancel;Enable();Busy?.Invoke(true);
+        CancelSpeech();active=cancel;Enable();Busy?.Invoke(true);
         try
         {
+            if(action==recordOnly)
+            {
+                if(Demo || armAudio.IsChecked!=true || usb.SelectedItem is not UsbDevice input)
+                    throw new IOException("Chọn USB và xác nhận quyền ghi âm.");
+                BeginConcert();status.Text="Chỉ thu USB • không ghi mixer • Esc để chốt WAV";
+                var recording=recorder!;
+                await capture.RecordInputs(input,(samples,count)=>{
+                    recording.Push(samples,count);
+                    if(recording.Error is {} reason)throw new IOException(reason);
+                },token);
+                return;
+            }
             if(action==setupFour || action==restoreFour)
             {
                 if(!AutoFour || desk==null || muteFour.IsChecked!=true)throw new IOException("Xác nhận tắt loa và chọn đúng XR18.");
@@ -332,7 +348,7 @@ internal sealed partial class RoomPanel:StackPanel
                 var approved=action==keep && learnMix.IsChecked==true && lastFrame!=null;
                 var sample=approved?lastFrame!.Rows.Where(r=>desk!.ConsoleFader(r.Source.Channel)!=null)
                     .Select(r=>(r.Source.Kind,BandLevels.Db(desk!.ConsoleFader(r.Source.Channel)!.Value))).ToArray():[];
-                if(action==undo){if(!Demo)Writing?.Invoke();await desk!.Undo(true,_=>{},token);}
+                if(action==undo){if(!Demo)Writing?.Invoke();await desk!.Undo(true,_=>SyncReadouts(),token);}
                 else if(AutoFour && desk!.HasSetup)await desk.KeepAutoFx(true,token);
                 else desk!.Keep(true);
                 if(approved)RememberMix(sample);
@@ -360,6 +376,7 @@ internal sealed partial class RoomPanel:StackPanel
             }
             bool auto=action==start,demo=Demo,lift=Full || direction.SelectedIndex==1;
             using var model=await Task.Run(()=>new YamnetModel(),token);
+            if(OneTouch && auto && !Demo && armAudio.IsChecked==true && audioRoot==null)throw new IOException("Chọn thư mục thu trước.");
             if(OneTouch && auto)await ScanBand(model,token);
             var chosen=inputs.Where(x=>OneTouch?solos.ContainsKey(x.ch):x.use.IsChecked==true).ToArray();
             var route=new RoomRoute(mic.SelectedIndex+1,mix.SelectedIndex+1,delay.SelectedIndex,chosen.Select(x=>x.ch).ToArray());
@@ -389,7 +406,12 @@ internal sealed partial class RoomPanel:StackPanel
             if(current!=null && watch!=null)
             {
                 plot=new(){Interval=TimeSpan.FromMilliseconds(80)};
-                plot.Tick+=(_,_)=>{latestTones=watch.Live;if(showing)UpdateRisk(latestTones);else Draw(latestTones,paths,route.Mix,route.Mic);};
+                plot.Tick+=(_,_)=>{
+                    latestTones=watch.Live;
+                    if(!showing)Draw(latestTones,paths,route.Mix,route.Mic);
+                    else if(liveLocks && desk?.DisplayRevision!=displayedRevision)RefreshBoard();
+                    else UpdateRisk(latestTones);
+                };
                 plot.Start();
             }
             async Task Respond(RoomAlarm alert,CancellationToken ct)
@@ -471,10 +493,11 @@ internal sealed partial class RoomPanel:StackPanel
                         reference=desk!.CheckLevels(initial!.Rows.Select(r=>r.Source).ToArray());
                         scores.Text=(Demo?"Mô phỏng • ":"")+"Trước • "+(MixScore.Measure(initial,reference)?.Summary??"Thiếu dữ liệu")+" • Chờ đo lại";
                     }
-                    liveLocks=true;RefreshBoard();
+                    liveLocks=true;SyncReadouts(true);if(OneTouch)Remember();RefreshBoard();
                 }
                 status.Text=Timing || Dynamic?"Đang nghe • chờ 3 lượt.":"Đang nghe • chưa đủ hai lượt.";
             }
+            if(OneTouch && auto){BeginConcert();StartShow();}
             if(OneTouch)Phase("4/4 • AI Live đang chạy • Esc để dừng.");
             if(demo)await Task.Run(()=>model.Predict(new float[48000]),token);
             int cycle=0,completed=0,rounds=CombineFx?18:FxMode?10:4;
@@ -500,12 +523,18 @@ internal sealed partial class RoomPanel:StackPanel
                 ct.ThrowIfCancellationRequested();lastFrame=frame;
                 ObserveRoom(frame,demo);
                 Show(frame,cycle,!auto);
+                if(OneTouch && auto && paused)
+                {
+                    desk!.PauseLive();status.Text="Đã giữ bản phối • vẫn theo dõi tín hiệu và chống hú.";return true;
+                }
                 if(auto && frame.Rows.Any(r=>r.Fault!=SignalFault.Clear && !(r.Fault==SignalFault.Lost && IsMic(r.Source.Kind))))
                 {
                     desk!.PauseLive();
                     status.Text="Tạm giữ chỉnh tự động • kiểm tra nguồn USB và dây tín hiệu.";
                     return true;
                 }
+                if(auto && OneTouch)SceneBoundary();
+                var sceneSpaces=Scene is {} song?Enumerable.Repeat(song.Space,16).ToArray():spaces;
                 FxCue[] cues=[];
                 FxAcoustics env=new(0,null);
                 if(FxMode)
@@ -516,7 +545,8 @@ internal sealed partial class RoomPanel:StackPanel
                     }
                     env=demo?new FxAcoustics(100,.32):frame.Environment??new(0,null);
                     ct.ThrowIfCancellationRequested();
-                    cues=AnalyzeFx(frame,env,cycle,auto,demo);
+                    if(Scene is {Bpm:>0} scene)env=env with{Bpm=scene.Bpm};
+                    cues=AnalyzeFx(frame,env,cycle,auto,demo,sceneSpaces);
                 }
                 if(frame.Valid==0)throw new IOException("Main và RTA chưa khớp. Kiểm tra tín hiệu và trễ.");
                 if(Checking)
@@ -589,6 +619,12 @@ internal sealed partial class RoomPanel:StackPanel
                     status.Text=$"Lượt {cycle} • {desk.Preview.Length} ngưỡng vừa chỉnh • {desk.LiftStatus}"+(demo?" (mẫu)":"");
                     return true;
                 }
+                if(OneTouch && !showBudget.Admit(holdMix.IsChecked==true))
+                {
+                    desk!.PauseLive();
+                    status.Text=(holdMix.IsChecked==true?"Tạm giữ từ lượt này":"Đã đủ lượt phối trong phiên")+" • vẫn theo dõi chống hú • Esc để dừng.";
+                    return true;
+                }
                 using var safe=CancellationTokenSource.CreateLinkedTokenSource(ct,reserve.Token);
                 try
                 {
@@ -599,7 +635,7 @@ internal sealed partial class RoomPanel:StackPanel
                     }
                     if(Integrated)
                         await desk!.StepIntegrated(sources,frame.Rows.Select(r=>r.Stats).ToArray(),frame.MainPeak,frame.RtaPeak,
-                            cues,Style,env,spaces,Guard,safe.Token);
+                            cues,Style,env,sceneSpaces,Guard,safe.Token);
                     else if(FxMode)
                     {
                         if(DirectFx)await desk!.VerifyShared(safe.Token);
@@ -662,7 +698,7 @@ internal sealed partial class RoomPanel:StackPanel
                     }
                 }while(await Process([],token));
             }
-            else await capture.ListenRoom((UsbDevice)usb.SelectedItem!,route,Process,token,CheckReserve,watch,watch==null?null:Respond,Smart?peaks=>Volatile.Write(ref peakFrame,peaks):null,monitorPorts,liveGain);
+            else await capture.ListenRoom((UsbDevice)usb.SelectedItem!,route,Process,token,CheckReserve,watch,watch==null?null:Respond,Smart?peaks=>Volatile.Write(ref peakFrame,peaks):null,monitorPorts,liveGain,recorder is {} take?take.Push:null);
         }
         catch(OperationCanceledException){preview=null;status.Text=configuringOne || action==setupFour || action==restoreFour?
             "Đã dừng FX • giữ loa tắt và kiểm tra bản sao trước khi khôi phục.":"Đã dừng • kiểm tra lịch sử trước khi tiếp tục.";}
@@ -684,7 +720,7 @@ internal sealed partial class RoomPanel:StackPanel
                 guideLine.Text=status.Text;
                 configuringOne=false;
             }
-            liveLocks=false;latestTones=[];plot?.Stop();
+            await FinishConcert();EndShow();paused=false;liveLocks=false;latestTones=[];plot?.Stop();
             if(Smart)Draw([],[],0,0);
             active=null;consent.IsChecked=confirm.IsChecked=muteFour.IsChecked=false;
             if(!Demo && mixer!=owner)Reset();

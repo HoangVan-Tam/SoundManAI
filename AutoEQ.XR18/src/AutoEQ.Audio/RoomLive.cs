@@ -102,7 +102,7 @@ public static class RoomFusion
 public sealed partial class CoreAudioCapture
 {
     public async Task ListenRoom(UsbDevice device,RoomRoute route,Func<float[],CancellationToken,Task<bool>> handle,CancellationToken token,Action<bool>? reportReserve=null,
-        RoomWatch? watch=null,Func<RoomAlarm,CancellationToken,Task>? respond=null,Action<double[]>? levels=null,int[]? monitorPorts=null,GainMonitor? gain=null)
+        RoomWatch? watch=null,Func<RoomAlarm,CancellationToken,Task>? respond=null,Action<double[]>? levels=null,int[]? monitorPorts=null,GainMonitor? gain=null,Action<float[],int>? record=null)
     {
         route.Validate();Check(device);
         if(!IsXr18(device))throw new IOException("Cần XR18 USB.");
@@ -129,6 +129,7 @@ public sealed partial class CoreAudioCapture
             {
                 await ReadInput(device,(samples,n)=>{
                     var span=samples.AsSpan(0,n*18);
+                    record?.Invoke(samples,n);
                     gain?.Add(span,18,route.Channels);
                     meter.Add(span);spectrum.Add(span,18,route.Mic-1);
                     if(meter.Frames>=2400)

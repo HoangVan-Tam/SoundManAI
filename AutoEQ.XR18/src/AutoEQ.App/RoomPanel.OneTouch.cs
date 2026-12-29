@@ -17,7 +17,7 @@ internal sealed partial class RoomPanel
         findSources.IsVisible=soloCheck.IsVisible=listen.IsVisible=consent.IsVisible=!OneTouch;
         setupFour.IsVisible=voiceRun.IsVisible=!OneTouch;
         muteFour.IsVisible=restoreFour.IsVisible=!OneTouch || desk?.HasSetup==true;
-        start.FontSize=OneTouch?17:14;
+        start.FontSize=OneTouch?15:14;
         if(!OneTouch)return;
         bool fresh=desk?.HasSetup!=true;
         start.IsEnabled=idle && !pending && desk!=null && memory!=null && (Demo || usb.SelectedItem!=null);
